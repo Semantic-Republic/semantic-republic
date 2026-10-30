@@ -1,0 +1,11 @@
+contracts/out/
+contracts/cache/
+conformance/out/
+conformance/cache/
+broadcast/
+.env
+*.key
+contracts/node_modules/
+circuits/fixtures-gen/node_modules/
+circuits/enrollment/node_modules/
+circuits/enrollment/build/

@@ -1,0 +1,7 @@
+{
+  "name": "semantic-republic",
+  "build": { "dockerfile": "Dockerfile" },
+  "features": { "ghcr.io/devcontainers/features/node:1": { "version": "22" } },
+  "postCreateCommand": "make check",
+  "customizations": { "vscode": { "extensions": ["JuanBlanco.solidity"] } }
+}

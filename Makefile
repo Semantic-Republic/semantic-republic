@@ -1,0 +1,27 @@
+.PHONY: record-explorer fixtures check deps fmt build test conformance ensure-forge-std
+check: deps fmt build test conformance
+ensure-forge-std:
+	@test -f contracts/lib/forge-std/src/Test.sol || \
+	  git clone --depth 1 --branch v1.17.0 https://github.com/foundry-rs/forge-std.git contracts/lib/forge-std
+deps: ensure-forge-std
+	cd contracts && npm ci --silent
+fmt:
+	cd contracts && forge fmt --check
+	cd conformance && forge fmt --check
+build:
+	cd contracts && forge build --sizes
+test:
+	cd contracts && forge test -vvv
+conformance: ensure-forge-std
+	python3 conformance/check_mapping.py
+	python3 conformance/check_core_fixity.py
+	cd conformance && forge test -vv
+fixtures:
+	cd circuits/fixtures-gen && npm ci --silent && node gen.mjs
+enrollment:
+	cd circuits/enrollment && npm ci --silent && circom src/enrollment.circom --r1cs --wasm -l node_modules -l node_modules/circomlib/circuits -o build \
+	 && npx snarkjs groth16 setup build/enrollment.r1cs $${PTAU:-$$HOME/cache/ptau/pot15.ptau} build/e0.zkey \
+	 && npx snarkjs zkey contribute build/e0.zkey build/enrollment.zkey --name=test-only -e=sr-test-only-entropy \
+	 && npx snarkjs zkey export verificationkey build/enrollment.zkey build/vkey.json && node gen.mjs
+record-explorer:
+	cd apps/record-explorer && npm ci --silent && npm test

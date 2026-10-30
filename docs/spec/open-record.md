@@ -1,0 +1,158 @@
+# Open Record — Technical Specification
+
+*Status: Accepted. Implements Article OR (`docs/charter/article-open-record.md`). Design choices are recorded in ADR-008. **[verify]** marks figures to be confirmed.*
+
+## 1. Goals
+
+1. One append-only log of Civic Events (OR.2), verifiable by anyone from public data alone.
+2. Compact inclusion and consistency proofs that a phone or browser can check locally.
+3. Checkpoints anchored on Ethereum L1 and the standby chain (spec-credential §11.4).
+4. Crypto-agile, hybrid post-quantum signatures (Invariants 32, 33; spec-credential §16).
+5. Open data: CC0 bulk exports, a public query API and verifiable search (OR.4, OR.6).
+6. No individual Freeholder data, ever (OR.8, OR.9).
+
+## 2. Event schema
+
+Each Civic Event is a JSON object, canonicalized with **RFC 8785 (JCS)** before hashing and signing.
+
+```json
+{
+  "schema": "sr.record/1",
+  "type": "official.champion",
+  "seq": 1042,
+  "time": "2026-10-10T14:00:00Z",
+  "prev": "<hex sha256 of previous entry hash>",
+  "actor": { "kind": "office", "id": "office:sd-house-12", "via": "staffer:sd-house-12/alex-m" },
+  "subject": { "kind": "idea", "id": "idea:7f3a" },
+  "body": { "text": "I am championing this idea." },
+  "cause": {
+    "rule": "U.5.12",
+    "event": "<entry hash of the proposal or vote>",
+    "charter": "Article U"
+  },
+  "sig": [
+    { "alg": "ml-dsa-65", "kid": "<key id>", "value": "<b64>" },
+    { "alg": "ed25519",   "kid": "<key id>", "value": "<b64>" }
+  ]
+}
+```
+
+| Field | Rule |
+|---|---|
+| `schema` | Schema identifier and major version. Changed only through EA.5 (OR.5.2). |
+| `type` | Dotted event type from the published type registry (§2.1). |
+| `seq` | Gap-free sequence number from 0. |
+| `prev` | Entry hash of `seq − 1` (all zeros for genesis). This is the hash chain. |
+| `actor` | Producing body. For Official View actions `via` is either absent (the Statesman personally) or a Named Staffer id (OR.7.2). |
+| `cause` | Required for every rule-driven type (OR.3.1); `null` only for types the registry marks spontaneous (e.g. a reply). |
+| `body` | Type-specific payload. Aggregates carry `cells`, each with a `kind` (`freeholder_count`, `money`, `vote`, …) and a `geo`; only `freeholder_count` cells can be held (§8). |
+| `sig` | Hybrid signature set over the JCS bytes of the entry with `sig` removed (§6). |
+
+**Entry hash** = `SHA-256(0x02 ‖ JCS(entry without sig) ‖ JCS(sig))`.
+
+### 2.1 Type registry
+`idea.create`, `idea.milestone`, `idea.aggregate`, `signal.tally`, `official.champion`, `official.post`, `official.reply`, `official.commit`, `assembly.proposal`, `assembly.vote.result`, `pause.invoke`, `pause.expire`, `pause.lift`, `conformance.result`, `upgrade.ratified`, `attester.status`, `agent.receipt`, `capture.finding`, `record.correction`, `record.withheld`, `record.suppression`, `policy.floor`. Each type ships with a JSON Schema and a plain-language description (OR.3.4).
+
+## 3. Merkle structure
+
+The log is a **Merkle tree in the RFC 6962 / RFC 9162 (Certificate Transparency) form** over entry hashes, chosen in ADR-008:
+
+- leaf = `SHA-256(0x00 ‖ entryHash)`
+- node = `SHA-256(0x01 ‖ left ‖ right)`
+- the tree over *n* leaves splits at the largest power of two below *n*.
+
+The `prev` hash chain and the Merkle tree are complementary: the chain lets anyone holding consecutive entries detect reordering cheaply; the tree gives O(log n) proofs.
+
+## 4. Receipts
+
+An **Inclusion Receipt** is:
+
+```json
+{ "entryHash": "...", "index": 1042, "treeSize": 5000, "path": ["...", "..."],
+  "checkpoint": { "treeSize": 5000, "root": "...", "time": "...", "anchors": [...], "sigs": [...] } }
+```
+
+The verifier recomputes the root from the leaf and audit path (RFC 9162 §2.1.3.2) and checks it equals the checkpoint root, then checks the checkpoint signatures and (optionally) its L1 anchor. **Consistency proofs** (RFC 9162 §2.1.4) between checkpoints let mirrors and clients prove the log only grew.
+
+## 5. Checkpoint anchoring
+
+- At least **daily**, `CheckpointPublisher` posts `(treeSize, root, schemaSetHash)` to Ethereum L1 and the standby chain, alongside the System Attestation.
+- The checkpoint is co-signed by **3-of-5** independent checkpoint signers with **ML-DSA, Ed25519 and SLH-DSA**, all three required (spec-credential §16, checkpoint and root keys).
+- Between anchors, the log publishes signed tree heads every **10 minutes**; each is provably consistent with the next anchor.
+- Anchors store hashes only; no payloads go on-chain.
+
+## 6. Signatures (crypto-agile, PQ)
+
+Consistent with spec-credential §16 and Invariants 32–33:
+
+| Signer | Scheme |
+|---|---|
+| Producing bodies, offices, Named Staffers | ML-DSA-65 AND Ed25519 (AND-hybrid) |
+| Checkpoint signers and roots of trust | ML-DSA-65 AND Ed25519 AND SLH-DSA |
+| Hash function | SHA-256; a SHA3-256 tree may be added by Schema change if needed |
+
+- Each `sig` element names its `alg` and `kid`. Keys are published as Civic Events (`key.publish`, `key.revoke`) so key history is itself in the Record.
+- Verifiers accept an entry only if **every** algorithm required by the policy in force at that `seq` verifies. Algorithm policy is changed through EA.5, never by a client.
+- The prototype (§10) verifies hashes and Merkle proofs only; signature verification is stubbed behind a `SignatureVerifier` interface.
+
+## 7. Query API
+
+Public, unauthenticated, read-only HTTP/JSON (OpenAPI document published with the Schema):
+
+| Endpoint | Returns |
+|---|---|
+| `GET /checkpoints/latest`, `/checkpoints/{size}` | signed checkpoint |
+| `GET /entries?from=&to=` | entries by sequence range |
+| `GET /entries/{hash}` | one entry |
+| `GET /proofs/inclusion/{hash}?treeSize=` | Inclusion Receipt |
+| `GET /proofs/consistency?from=&to=` | consistency proof |
+| `GET /search?q=&type=&actor=&from=&to=` | results, each with a Receipt |
+| `GET /cause/{hash}` | the cause chain back to the first rule-driven root |
+| `GET /exports/` | CC0 bulk exports (JSON Lines + checkpoint), one file per day |
+
+Rate limits are per-IP and equal for all (OR.4.4). Servers keep no query logs beyond abuse protection (OR.8.2).
+
+## 8. Search index and small-cell suppression
+
+- **Index:** an inverted full-text index plus facet indexes over `type`, `actor.id`, `subject.id`, `cause.rule` and time. Natural-language search is a front end that translates to these queries; it never returns text not present in the Record.
+- **Results** always include Receipts so the client can show a verified badge.
+- **Suppression (OR.9):**
+  - *never suppressed:* anything whose subject or actor is an office, candidate, Statesman or Named Staffer; any money figure; rules and their application; votes of bodies and certified tallies; the Record's own entries. The publisher refuses to hold such a cell, and conformance fails if one is held.
+  - *floor:* applies only to cells of kind `freeholder_count`. Default **10**; the value in force is read from the latest `policy.floor` Civic Event, which only the Conformance and Upgrade Gate can emit after a Freeholder vote.
+  - *display:* a held cell is published as `{"count": null, "display": "fewer than 10", "rolledInto": "<parent geo>"}`, never blank.
+  - *roll-up:* geography is a tree (district → county → state). A held count stays in its parent's total (a published parent already includes it; if none is published, the parent is created from its children's true counts), so every total above it is complete. A parent below the floor is held in turn; at the top level the cell is shown as "fewer than 10" with `rolledInto: "top level"`. Complementary holding applies only where a held count could otherwise be recovered by subtraction among siblings.
+  - *audit:* every hold emits a `record.suppression` Civic Event: `{cell, rule: "OR.9.3", floor, rolledInto, time, cause: <aggregate entry hash>}`. Conformance re-derives every aggregate and checks that the set of held cells equals the set of logged holds.
+  - suppression is applied *before* an aggregate becomes a Civic Event, so the Record never contains a sub-floor Freeholder count.
+
+## 9. Client library architecture
+
+```
+@semantic-republic/record-core     (pure, no I/O)
+  ├─ canonical JSON (JCS), entry hashing
+  ├─ Merkle tree, inclusion + consistency proof verification
+  ├─ SignatureVerifier interface (pluggable algorithms)
+  └─ suppression checker
+@semantic-republic/record-client   (I/O)
+  ├─ API client, mirror failover, checkpoint cache
+  └─ L1 anchor check via any Ethereum RPC
+views (replaceable): mobile app, PC/web app, third-party Conformant Clients
+```
+
+`record-core` is the shared, audited heart. Mobile and PC apps, and any third-party client, wrap it. The **Client Conformance Tests** (OR.7.3) are a public test vector suite: valid and tampered entries, receipts and checkpoints, attribution cases, held and never-held cells, and suppression entries.
+
+## 10. Prototype (`apps/record-explorer/`)
+
+TypeScript, Node 20, no runtime dependencies:
+- generates mock Civic Events and chains them;
+- builds the RFC 9162 tree and receipts;
+- verifies receipts in the browser with WebCrypto;
+- serves a small search UI that marks each result **Verified** after local checking;
+- tests cover hashing, chain tampering, proof verification for every tree size up to 64, tampered receipts, search, never-suppressed categories, the floor, roll-up and suppression logging.
+
+Not yet in the prototype: signatures, L1 anchors, consistency proofs, reading from the local contracts.
+
+## 11. Open questions
+
+- Hash function for the long term (SHA-256 vs SHA3-256 vs Poseidon2 for in-circuit proofs about the Record).
+- Signed tree head cadence and the checkpoint signer set.
+- The exact event type registry and which types may have `cause: null`.

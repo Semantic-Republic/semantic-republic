@@ -1,0 +1,58 @@
+# Sample genesis-params.yaml
+# Confirmed: signer_floor, committee_floor, inactivity_days, seat_finding_threshold.
+# fee_wallet_cap remains deferred until public anchoring is near.
+# Hash of the full file is published as params.publish before any signing.
+
+# Signer set (placeholders — replace with real hybrid public keys before use)
+signers:
+  - slot: 1
+    ed25519: "REPLACE_ME"
+    mldsa: "REPLACE_ME"
+  - slot: 2
+    ed25519: "REPLACE_ME"
+    mldsa: "REPLACE_ME"
+  - slot: 3
+    ed25519: "REPLACE_ME"
+    mldsa: "REPLACE_ME"
+  - slot: 4
+    ed25519: "REPLACE_ME"
+    mldsa: "REPLACE_ME"
+  - slot: 5
+    ed25519: "REPLACE_ME"
+    mldsa: "REPLACE_ME"
+
+threshold:
+  k: 3
+  n: 5
+
+starter_mode: true
+
+algorithm_set:
+  required: ["Ed25519", "ML-DSA"]
+  checkpoint_and_root_additional: ["SLH-DSA"]
+
+anchoring:
+  mode: private-dry-run
+  chains: []
+
+# Deferred until public anchoring is near (Decision 14).
+# Temporary multi-wallet bridge for network fees only — not per Freeholder,
+# not value-handling; prefer several small wallets over one shared pot.
+fee_wallet_cap:
+  value: null
+  status: "deferred until public anchoring"
+
+# Confirmed Founder parameters
+signer_floor: 4
+committee_floor: 6
+inactivity_days: 90
+seat_finding_threshold: "2/3"
+
+# Equal-time public-anchor tie-break (Decision 15): before any race, publish
+# tie_rule.height on the Open Record naming chain + future block height.
+# One bit of that hash decides when public anchor times are equal; if the
+# height is missed, the next published height on the same chain.
+# merge.ratify remains optional when both sides prefer merge over flip.
+tie_break:
+  default: coin_flip
+  optional: merge_ratify

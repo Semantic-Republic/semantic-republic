@@ -1,0 +1,234 @@
+{
+  "source": "docs/FOUNDING-CHARTER.md#ea3-the-invariants",
+  "invariants": [
+    {
+      "id": 1,
+      "title": "One person, one vote",
+      "status": "partial",
+      "tests": [
+        "contracts/test/ActionNullifiers.t.sol:test_DoubleActionRejected",
+        "contracts/test/ActionNullifiers.t.sol:test_SameCitizenOtherScopeUnlinkable"
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Each person, once",
+      "status": "partial",
+      "tests": [
+        "contracts/test/EnrollmentGate.t.sol:test_DuplicateDunRejected",
+        "contracts/test/EnrollmentCircuit.t.sol:test_SameDunDifferentCitizenRejected"
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Persons only",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 4,
+      "title": "No citizen is scored",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 5,
+      "title": "Only power is named",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 6,
+      "title": "Citizens are anonymous",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 7,
+      "title": "No unmasking",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 8,
+      "title": "Ballots are secret and receipt-free",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 9,
+      "title": "Counts are verifiable",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 10,
+      "title": "Collect the least, keep it the shortest, publish only aggregates above the floor",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 11,
+      "title": "No single gatekeeper",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 12,
+      "title": "No payment conditioned on an official's act",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 13,
+      "title": "No Republic value to covered persons or to any political arm",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 14,
+      "title": "The Republic never holds the money",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 15,
+      "title": "Stakes are personal",
+      "status": "partial",
+      "tests": [
+        "contracts/test/DistrictGroups.t.sol:test_NoTokenTransferSelectors"
+      ]
+    },
+    {
+      "id": 16,
+      "title": "Pause, not funds",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 17,
+      "title": "Clean Vote",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 18,
+      "title": "Sealed until polls close",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 19,
+      "title": "A measurement, never an accusation",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 20,
+      "title": "Equal terms, neutral order, right of reply",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 21,
+      "title": "The record of power is public, signed and append-only",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 22,
+      "title": "No dual-hatting",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 23,
+      "title": "Due process",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 24,
+      "title": "Open by default",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 25,
+      "title": "Serve and complement, never impersonate",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 26,
+      "title": "The Republic endorses no one",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 27,
+      "title": "Free to leave and fork",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 28,
+      "title": "Lawful operation; suspension, never silent alteration",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 29,
+      "title": "Software never amends the Charter",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 30,
+      "title": "Capture resistance",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 31,
+      "title": "Agents propose, people decide",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 32,
+      "title": "Crypto-agility",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 33,
+      "title": "Post-quantum by default",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 34,
+      "title": "One open, provable record",
+      "status": "partial",
+      "tests": [
+        "apps/record-explorer/test/core.test.ts:editing a past event breaks its receipt and the chain",
+        "apps/record-explorer/test/core.test.ts:reordering events is detected by the chain",
+        "apps/record-explorer/test/core.test.ts:facts about power are never suppressed",
+        "apps/record-explorer/test/core.test.ts:every suppression is logged and rolled up"
+      ]
+    },
+    {
+      "id": 35,
+      "title": "Ballots are unlinkable to identity",
+      "status": "pending",
+      "tests": []
+    },
+    {
+      "id": 36,
+      "title": "No single point of failure in voting",
+      "status": "pending",
+      "tests": []
+    }
+  ]
+}

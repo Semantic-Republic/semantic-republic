@@ -1,0 +1,42 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.8.5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Solidity deps (pinned via package-lock)
+        run: cd contracts && npm ci
+      - name: Versions
+        run: forge --version
+      - name: Lint (forge fmt)
+        run: make fmt
+      - name: Build
+        run: make build
+      - name: Test
+        run: make test
+      - name: Conformance mapping and stubs
+        run: make conformance
+  record-explorer:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: apps/record-explorer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: npm test
