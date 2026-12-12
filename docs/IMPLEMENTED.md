@@ -57,6 +57,24 @@ are specified, not present under `contracts/src/`.
 | Launch ceremony / genesis tooling | `docs/tech/checklist.yaml` | Specified | checklist and sample params only |
 | Full enroll → heartbeat → vote path | §5; §15 | Specified | no end-to-end runnable demo yet |
 
+## Open Record core (`apps/record-explorer/`)
+
+| Component | Spec | Status | Location |
+|---|---|---|---|
+| Hash-chained log, RFC 9162 Merkle tree, inclusion receipts | `open-record.md` §2–§4 | Implemented (prototype) | `src/core.ts`, `src/log.ts` |
+| Consistency proofs and verifier (RFC 9162 §2.1.4) | `open-record.md` §4 | Implemented (prototype) | `src/core.ts`; tested for every pair of tree sizes up to 64 |
+| `GET /proofs/consistency?from=&to=`, `GET /checkpoints/{size}` | `open-record.md` §7 | Implemented (prototype) | `src/server.ts` |
+| `SignatureVerifier` interface and per-`seq` algorithm policy | `open-record.md` §6 | Implemented (prototype) | `src/core.ts` |
+| Entry signatures, ML-DSA-65 AND Ed25519 | `open-record.md` §6 | Implemented (prototype, test keys only) | `src/sig.ts`; keys in `src/testkeys.ts` are derived from a public seed and are not real |
+| Browser shows Verified only when receipt and required signatures check out | `open-record.md` §8, §10 | Implemented (prototype) | `public/index.html` |
+| Command-line verifier for proofs and receipts saved as files | `open-record.md` §4 | Implemented (prototype) | `src/verify-files.ts` |
+| Checkpoint anchors on Ethereum L1 and the standby chain | `open-record.md` §5 | Specified | not included; no public-chain anchoring in this repository |
+| Checkpoint co-signing (3-of-5, ML-DSA AND Ed25519 AND SLH-DSA) and signed tree heads | `open-record.md` §5, §6 | Specified | checkpoints are unsigned |
+| Real signing keys, `key.publish` / `key.revoke` events, key history | `open-record.md` §6 | Specified | the explorer serves test-only public keys at `/keys` |
+| Remaining query endpoints (`/entries`, `/proofs/inclusion`, `/cause`, `/exports`) | `open-record.md` §7 | Specified | receipts are returned with `/search` results |
+| Separate `record-core` and `record-client` packages, mirror failover | `open-record.md` §9 | Specified | core functions live inside the explorer app |
+| Reading events from the local contracts | `open-record.md` §10 | Specified | the log holds mock events |
+
 ## Conformance
 
 | Component | Status | Notes |

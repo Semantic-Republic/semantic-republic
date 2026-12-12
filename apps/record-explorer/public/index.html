@@ -11,30 +11,45 @@ input,select,button{font-size:1rem;padding:.4rem}
 </style></head>
 <body>
 <h1>Open Record Explorer</h1>
-<p class="meta">Every result is verified in your browser against the published checkpoint. Nothing is taken on trust.</p>
+<p class="meta">Every result is verified in your browser: its inclusion receipt against the published checkpoint, and its ML-DSA-65 and Ed25519 signatures against the published keys. Nothing is taken on trust.</p>
 <form id="f"><input id="q" placeholder="Search the record…" size="40">
 <select id="t"><option value="">All types</option><option>idea.create</option><option>idea.aggregate</option>
 <option>official.champion</option><option>official.post</option><option>official.reply</option>
 <option>signal.tally</option><option>assembly.vote.result</option><option>pause.invoke</option><option>record.suppression</option></select>
 <button>Search</button></form>
-<p id="cp" class="meta"></p><div id="out"></div>
+<p id="cp" class="meta"></p><p id="keys" class="meta"></p><div id="out"></div>
+<script type="importmap">
+{ "imports": {
+  "@noble/post-quantum/": "/vendor/@noble/post-quantum/",
+  "@noble/curves/": "/vendor/@noble/curves/",
+  "@noble/hashes/": "/vendor/@noble/hashes/"
+} }
+</script>
 <script type="module">
-import { verifyEvent } from "./core.js";
+import { verifyEvent, verifySignatures, PRODUCING_BODY_POLICY } from "./core.js";
+import { HybridVerifier } from "./sig.js";
 const cp = await (await fetch("/checkpoints/latest")).json();
+const keySet = await (await fetch("/keys")).json();
+const verifier = new HybridVerifier(keySet.keys);
 document.getElementById("cp").textContent = `Checkpoint: ${cp.treeSize} entries, root ${cp.root.slice(0,16)}…`;
+document.getElementById("keys").textContent = `Signing keys: ${keySet.keys.map((k) => `${k.alg} ${k.kid.slice(0,12)}…`).join(", ")}${keySet.testOnly ? " (test-only keys, not real)" : ""}`;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 async function run() {
   const q = document.getElementById("q").value, t = document.getElementById("t").value;
   const hits = await (await fetch(`/search?q=${encodeURIComponent(q)}&type=${encodeURIComponent(t)}`)).json();
   const out = document.getElementById("out"); out.innerHTML = hits.length ? "" : "<p>No results.</p>";
   for (const { event: e, receipt: r } of hits) {
-    const ok = await verifyEvent(e, r, cp);
+    const receiptOk = await verifyEvent(e, r, cp);
+    const sigOk = await verifySignatures(e, verifier, PRODUCING_BODY_POLICY);
+    const ok = receiptOk && sigOk;
+    const detail = `receipt ${receiptOk ? "ok" : "failed"}, signatures ${sigOk ? "ok" : "failed"}`;
     const who = e.actor.via ? `${e.actor.id} (by named staffer ${e.actor.via})` : `${e.actor.id}${e.actor.kind === "office" ? " (personally)" : ""}`;
     const cause = e.cause ? `Cause: rule ${e.cause.rule}, ${e.cause.charter}${e.cause.event ? `, event ${e.cause.event.slice(0,12)}…` : ""}` : "Cause: none (spontaneous)";
     const d = document.createElement("div"); d.className = "card";
-    d.innerHTML = `<span class="badge ${ok ? "ok" : "bad"}">${ok ? "✓ Verified" : "✗ Not verified"}</span>
+    d.innerHTML = `<span class="badge ${ok ? "ok" : "bad"}" title="${detail}">${ok ? "✓ Verified" : "✗ Not verified"}</span>
       <strong>#${e.seq} ${esc(e.type)}</strong> <span class="meta">${esc(e.time)}</span>
       <div class="meta">${esc(who)}</div><div class="meta">${esc(cause)}</div>
+      <div class="meta">${esc(detail)}</div>
       <pre>${esc(JSON.stringify(e.body, null, 1))}</pre><code>entry ${r.entryHash}</code>`;
     out.appendChild(d);
   }

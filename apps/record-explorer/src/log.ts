@@ -1,4 +1,7 @@
-import { CivicEvent, Checkpoint, Receipt, ZERO, Cell, GeoTree, entryHash, merkleRoot, inclusionPath, suppress } from "./core.js";
+import { CivicEvent, Checkpoint, Receipt, ConsistencyProof, ZERO, Cell, GeoTree, entryHash, merkleRoot, inclusionPath,
+  consistencyProof, suppress } from "./core.js";
+import { Signer, makeSigner } from "./sig.js";
+import { testSigningKeys } from "./testkeys.js";
 
 export const GEO: GeoTree = { "SD-12": "Brown County", "SD-13": "Brown County", "Brown County": "South Dakota" };
 
@@ -18,13 +21,17 @@ export class RecordLog {
   events: CivicEvent[] = [];
   hashes: string[] = [];
 
-  async append(e: Omit<CivicEvent, "seq" | "prev" | "schema">): Promise<CivicEvent> {
+  /** With a signer, every appended entry carries a signature set over its canonical bytes. */
+  constructor(private signer?: Signer) {}
+
+  async append(e: Omit<CivicEvent, "seq" | "prev" | "schema" | "sig">): Promise<CivicEvent> {
     const full: CivicEvent = {
       schema: "sr.record/1",
       seq: this.events.length,
       prev: this.hashes.at(-1) ?? ZERO,
       ...e,
     } as CivicEvent;
+    if (this.signer) full.sig = await this.signer(full);
     this.events.push(full);
     this.hashes.push(await entryHash(full));
     return full;
@@ -32,15 +39,22 @@ export class RecordLog {
   async checkpoint(time = new Date().toISOString()): Promise<Checkpoint> {
     return { treeSize: this.events.length, root: await merkleRoot(this.hashes), time };
   }
+  async checkpointAt(treeSize: number, time = new Date().toISOString()): Promise<Checkpoint> {
+    if (!Number.isInteger(treeSize) || treeSize < 0 || treeSize > this.events.length) throw new Error("invalid tree size");
+    return { treeSize, root: await merkleRoot(this.hashes.slice(0, treeSize)), time };
+  }
+  async consistency(from: number, to = this.events.length): Promise<ConsistencyProof> {
+    return { from, to, proof: await consistencyProof(this.hashes, from, to) };
+  }
   async receipt(index: number, treeSize = this.events.length): Promise<Receipt> {
     const hs = this.hashes.slice(0, treeSize);
     return { entryHash: hs[index], index, treeSize, path: await inclusionPath(hs, index) };
   }
 }
 
-/** Mock civic events covering both views and attribution. */
+/** Mock civic events covering both views and attribution, signed with the test-only keys. */
 export async function mockLog(): Promise<RecordLog> {
-  const log = new RecordLog();
+  const log = new RecordLog(makeSigner(await testSigningKeys()));
   const t = (d: number) => new Date(Date.UTC(2026, 9, 1 + d, 14)).toISOString();
   const idea = await log.append({ type: "idea.create", time: t(0), actor: { kind: "system", id: "republic" },
     subject: { kind: "idea", id: "idea:7f3a" }, body: { title: "Rural broadband co-op pilot", district: "SD-12" },

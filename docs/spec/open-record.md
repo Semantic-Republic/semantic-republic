@@ -93,7 +93,7 @@ Consistent with spec-credential §16 and Invariants 32–33:
 
 - Each `sig` element names its `alg` and `kid`. Keys are published as Civic Events (`key.publish`, `key.revoke`) so key history is itself in the Record.
 - Verifiers accept an entry only if **every** algorithm required by the policy in force at that `seq` verifies. Algorithm policy is changed through EA.5, never by a client.
-- The prototype (§10) verifies hashes and Merkle proofs only; signature verification is stubbed behind a `SignatureVerifier` interface.
+- The prototype (§10) verifies entry signatures through a `SignatureVerifier` interface, with ML-DSA-65 AND Ed25519 required for every entry and test-only keys. Checkpoint signatures are not yet implemented.
 
 ## 7. Query API
 
@@ -142,14 +142,15 @@ views (replaceable): mobile app, PC/web app, third-party Conformant Clients
 
 ## 10. Prototype (`apps/record-explorer/`)
 
-TypeScript, Node 20, no runtime dependencies:
-- generates mock Civic Events and chains them;
-- builds the RFC 9162 tree and receipts;
-- verifies receipts in the browser with WebCrypto;
-- serves a small search UI that marks each result **Verified** after local checking;
-- tests cover hashing, chain tampering, proof verification for every tree size up to 64, tampered receipts, search, never-suppressed categories, the floor, roll-up and suppression logging.
+TypeScript, Node 20; the only runtime dependencies are the pure-JavaScript `@noble` ML-DSA and Ed25519 implementations:
+- generates mock Civic Events, chains them and signs each with test-only ML-DSA-65 and Ed25519 keys;
+- builds the RFC 9162 tree, receipts and consistency proofs, and serves `/proofs/consistency`;
+- verifies receipts and the required signatures in the browser;
+- serves a small search UI that marks each result **Verified** only after both checks pass;
+- includes a command-line verifier for consistency proofs and receipts saved as files;
+- tests cover hashing, chain tampering, inclusion proofs for every tree size up to 64, consistency proofs for every pair of sizes up to 64 (including altered roots and rewritten logs), hybrid signatures (one algorithm missing, body changed after signing), tampered receipts, search, never-suppressed categories, the floor, roll-up and suppression logging.
 
-Not yet in the prototype: signatures, L1 anchors, consistency proofs, reading from the local contracts.
+Not yet in the prototype: checkpoint signatures, L1 anchors, real keys published as Civic Events, reading from the local contracts.
 
 ## 11. Open questions
 
