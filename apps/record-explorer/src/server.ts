@@ -17,7 +17,7 @@ const cp = await log.checkpoint(started);
 const keySet: KeySet = { testOnly: true, keys: publicKeys(await testSigningKeys()) };
 const coreModules = new Set(["core.js", "sig.js"]);
 const size = (s: string | null) => (s !== null && /^\d+$/.test(s) ? Number(s) : NaN);
-const types: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
+const types: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".ico": "image/x-icon" };
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://x");
