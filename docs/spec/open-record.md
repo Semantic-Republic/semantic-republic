@@ -93,7 +93,7 @@ Consistent with spec-credential §16 and Invariants 32–33:
 
 - Each `sig` element names its `alg` and `kid`. Keys are published as Civic Events (`key.publish`, `key.revoke`) so key history is itself in the Record.
 - Verifiers accept an entry only if **every** algorithm required by the policy in force at that `seq` verifies. Algorithm policy is changed through EA.5, never by a client.
-- The prototype (§10) verifies entry signatures through a `SignatureVerifier` interface, with ML-DSA-65 AND Ed25519 required for every entry and test-only keys. Checkpoint signatures are not yet implemented.
+- The prototype (§10) verifies entry signatures through a `SignatureVerifier` interface, with ML-DSA-65 AND Ed25519 required for every entry and test-only keys. The prototype also verifies checkpoint co-signatures from 3 of 5 test-only checkpoint signers, each signing with ML-DSA-65, Ed25519 and SLH-DSA-SHA2-128s.
 
 ## 7. Query API
 
