@@ -45,13 +45,18 @@ npm test     # unit tests
 npm start    # http://localhost:8787
 ```
 
-API (prototype subset of `docs/spec/open-record.md` §7):
+API (`docs/spec/open-record.md` §7):
 
 | Endpoint | Returns |
 |---|---|
 | `GET /checkpoints/latest`, `/checkpoints/{size}` | co-signed checkpoint, with a `sigs` field |
+| `GET /entries?from=&to=` | entries by inclusive sequence range (`from` defaults to `0`, `to` defaults to the latest `seq`), each with its entry hash and signatures |
+| `GET /entries/{hash}` | one entry by 64-character lowercase hex entry hash, with its signatures |
+| `GET /proofs/inclusion/{hash}?treeSize=` | Inclusion Receipt and co-signed checkpoint for `treeSize` (defaults to latest) |
 | `GET /proofs/consistency?from=&to=` | consistency proof between two tree sizes |
 | `GET /search?q=&type=` | matching events, each with an Inclusion Receipt |
+| `GET /cause/{hash}` | cause chain from the requested entry back to the first rule-driven root (or a `cause: null` entry), with entry hashes, signatures, and Inclusion Receipts |
+| `GET /exports/` | CC0 bulk export index listing one export per UTC day present in the log, with `/exports/{date}.jsonl` and `/exports/{date}.checkpoint.json` |
 | `GET /keys` | public keys for signature checks, and the checkpoint signer set as `checkpointSigners` (test-only) |
 
 ## Checking the log without the web page
@@ -69,6 +74,10 @@ curl -s "localhost:8787/search?q=championing" | node -p 'JSON.stringify(JSON.par
 curl -s localhost:8787/keys > keys.json
 node dist/src/verify-files.js inclusion item.json new.json --keys keys.json
 node dist/src/verify-files.js checkpoint new.json keys.json
+
+curl -s localhost:8787/exports/2026-10-03.jsonl > day.jsonl
+curl -s localhost:8787/exports/2026-10-03.checkpoint.json > day.checkpoint.json
+node dist/src/verify-files.js export day.jsonl day.checkpoint.json --keys keys.json
 ```
 
 The exit code is 0 when every check passes and 1 when one fails.

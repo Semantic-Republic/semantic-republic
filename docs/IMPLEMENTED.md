@@ -68,12 +68,12 @@ are specified, not present under `contracts/src/`.
 | Entry signatures, ML-DSA-65 AND Ed25519 | `open-record.md` §6 | Implemented (prototype, test keys only) | `src/sig.ts`; keys in `src/testkeys.ts` are derived from a public seed and are not real |
 | Browser shows Verified only when receipt, required entry signatures and checkpoint signatures check out | `open-record.md` §8, §10 | Implemented (prototype) | `public/index.html` |
 | Browser checks that the latest checkpoint extends the checkpoint it saved on an earlier visit, using a consistency proof | `open-record.md` §4 | Implemented (prototype) | `public/index.html`, `src/continuity.ts`; the check compares against what the same browser saw before, and a checkpoint is saved only after its signatures verify |
-| Command-line verifier for proofs and receipts saved as files | `open-record.md` §4 | Implemented (prototype) | `src/verify-files.ts` |
+| Command-line verifier for proofs, receipts, checkpoints and daily exports saved as files | `open-record.md` §4, §7 | Implemented (prototype) | `src/verify-files.ts` |
 | Checkpoint anchors on Ethereum L1 and the standby chain | `open-record.md` §5 | Specified | not included; no public-chain anchoring in this repository |
 | Checkpoint co-signing (3-of-5, ML-DSA-65 AND Ed25519 AND SLH-DSA-SHA2-128s) | `open-record.md` §5, §6 | Implemented (prototype, test keys only) | `src/checkpoint.ts`, `src/checkpointkeys.ts`; signed checkpoints at `/checkpoints/latest` and `/checkpoints/{size}`, signer set at `/keys`; verified in the browser and by `verify-files checkpoint` |
 | Signed tree heads every 10 minutes | `open-record.md` §5 | Specified | not included |
 | Real signing keys, `key.publish` / `key.revoke` events, key history | `open-record.md` §6 | Specified | the explorer serves test-only public keys at `/keys` |
-| Remaining query endpoints (`/entries`, `/proofs/inclusion`, `/cause`, `/exports`) | `open-record.md` §7 | Specified | receipts are returned with `/search` results |
+| Query endpoints (`/entries`, `/entries/{hash}`, `/proofs/inclusion/{hash}`, `/cause/{hash}`, `/exports/`) | `open-record.md` §7 | Implemented (prototype) | `src/query.ts`, `src/server.ts`; CC0 daily JSON Lines exports and co-signed checkpoints verify offline via `verify-files export` |
 | Separate `record-core` and `record-client` packages, mirror failover | `open-record.md` §9 | Specified | core functions live inside the explorer app |
 | Reading events from the local contracts | `open-record.md` §10 | Specified | the log holds mock events |
 

@@ -144,11 +144,11 @@ views (replaceable): mobile app, PC/web app, third-party Conformant Clients
 
 TypeScript, Node 20; the only runtime dependencies are the pure-JavaScript `@noble` ML-DSA and Ed25519 implementations:
 - generates mock Civic Events, chains them and signs each with test-only ML-DSA-65 and Ed25519 keys;
-- builds the RFC 9162 tree, receipts and consistency proofs, and serves `/proofs/consistency`;
+- builds the RFC 9162 tree, receipts and consistency proofs, and serves the query API (`/entries`, `/entries/{hash}`, `/proofs/inclusion/{hash}`, `/proofs/consistency`, `/search`, `/cause/{hash}`, and CC0 daily `/exports/`);
 - co-signs checkpoints with 5 test-only checkpoint signers, 3 required, each signing with ML-DSA-65, Ed25519 and SLH-DSA-SHA2-128s, and serves them with a `sigs` field;
 - verifies receipts and the required signatures in the browser, and the checkpoint co-signatures against the published checkpoint signer set;
 - serves a small search UI that marks each result **Verified** only after the receipt, the entry signatures and the checkpoint signatures all pass;
-- includes a command-line verifier for consistency proofs, receipts and co-signed checkpoints saved as files;
+- includes a command-line verifier for consistency proofs, receipts, co-signed checkpoints and CC0 daily exports saved as files;
 - tests cover hashing, chain tampering, inclusion proofs for every tree size up to 64, consistency proofs for every pair of sizes up to 64 (including altered roots and rewritten logs), hybrid signatures (one algorithm missing, body changed after signing), tampered receipts, search, never-suppressed categories, the floor, roll-up and suppression logging.
 
 Checkpoint co-signing is implemented in the prototype with test-only keys. Not yet in the prototype: L1 anchors, signed tree heads every 10 minutes, real keys published as Civic Events, reading from the local contracts.

@@ -48,7 +48,7 @@ Requires Node.js 20.19 or later.
 ```bash
 cd apps/record-explorer
 npm ci
-npm test      # 70 unit tests
+npm test      # 75 unit tests
 npm start     # http://localhost:8787 — mock Open Record
 ```
 
@@ -68,8 +68,13 @@ Prototype API endpoints:
 | Endpoint | Returns |
 |---|---|
 | `GET /checkpoints/latest`, `GET /checkpoints/{size}` | co-signed checkpoint |
+| `GET /entries?from=&to=` | entries by inclusive sequence range (`from` defaults to `0`, `to` defaults to latest `seq`), each with its entry hash and signatures |
+| `GET /entries/{hash}` | one entry by entry hash, with its signatures |
+| `GET /proofs/inclusion/{hash}?treeSize=` | inclusion receipt and co-signed checkpoint for `treeSize` (defaults to latest) |
 | `GET /proofs/consistency?from=&to=` | consistency proof between two tree sizes |
 | `GET /search?q=&type=` | matching events, each with an inclusion receipt |
+| `GET /cause/{hash}` | cause chain back to the first rule-driven root, with entry hashes, signatures, and inclusion receipts |
+| `GET /exports/` | CC0 daily export index, with per-day JSON Lines (`/exports/{date}.jsonl`) and co-signed checkpoints (`/exports/{date}.checkpoint.json`) |
 | `GET /keys` | public keys for signature checks, and the checkpoint signer set (test-only) |
 
 ### Check the log from the command line
@@ -87,6 +92,10 @@ curl -s "localhost:8787/search?q=championing" | node -p 'JSON.stringify(JSON.par
 curl -s localhost:8787/keys > keys.json
 node dist/src/verify-files.js inclusion item.json new.json --keys keys.json
 node dist/src/verify-files.js checkpoint new.json keys.json
+
+curl -s localhost:8787/exports/2026-10-03.jsonl > day.jsonl
+curl -s localhost:8787/exports/2026-10-03.checkpoint.json > day.checkpoint.json
+node dist/src/verify-files.js export day.jsonl day.checkpoint.json --keys keys.json
 ```
 
 The exit code is 0 when every check passes and 1 when one fails.
@@ -96,7 +105,6 @@ The exit code is 0 when every check passes and 1 when one fails.
 - Checkpoint anchors on a public chain.
 - Signed tree heads every 10 minutes.
 - Real signing keys and key history.
-- The `/entries`, `/proofs/inclusion`, `/cause` and `/exports` endpoints.
 - Reading events from the local contracts.
 
 Checkpoint co-signing uses test-only keys. The continuity check compares the latest checkpoint against what the same browser saw before; it does not prove anything to anyone else, because a reader who clears storage, or uses another browser, starts fresh.

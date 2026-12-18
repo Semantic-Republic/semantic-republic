@@ -1,12 +1,14 @@
-// Verify Open Record proofs from files, without the web page.
+// Verify Open Record proofs and exports from files, without the web page.
 //
 //   node dist/src/verify-files.js consistency <old-checkpoint.json> <new-checkpoint.json> <proof.json>
 //   node dist/src/verify-files.js inclusion <receipt.json> <checkpoint.json> [--keys <keys.json>]
 //   node dist/src/verify-files.js checkpoint <checkpoint.json> <keys.json>
+//   node dist/src/verify-files.js export <day.jsonl> <day.checkpoint.json> [--keys <keys.json>]
 //
 // Files are the JSON returned by the explorer API: /checkpoints/latest or /checkpoints/{size} for checkpoints,
-// /proofs/consistency for a consistency proof, one /search result ({ event, receipt }) or a bare receipt for an
-// inclusion receipt, and /keys for a key set. With an event and --keys, its signatures are checked as well.
+// /proofs/consistency for a consistency proof, one /search result ({ event, receipt }) or a /proofs/inclusion
+// receipt for an inclusion receipt, /exports/{date}.jsonl and /exports/{date}.checkpoint.json for a daily export,
+// and /keys for a key set. With --keys, entry signatures (and checkpoint co-signatures for exports) are checked too.
 // The checkpoint command checks a signed checkpoint against the checkpoint signer set in a /keys file, or
 // against a signer set file.
 // Exit code 0 means every check passed, 1 means a check failed, 2 means bad usage or unreadable input.
@@ -15,11 +17,13 @@ import { Checkpoint, ConsistencyProof, CivicEvent, Receipt, verifyConsistency, v
   verifySignatures, PRODUCING_BODY_POLICY } from "./core.js";
 import { HybridVerifier, KeySet } from "./sig.js";
 import { verifyCheckpointSignatures, describeCheckpointVerification, CheckpointSignerSet } from "./checkpoint.js";
+import { verifyExportLines } from "./query.js";
 
 const usage = `usage:
   verify-files consistency <old-checkpoint.json> <new-checkpoint.json> <proof.json>
   verify-files inclusion <receipt.json> <checkpoint.json> [--keys <keys.json>]
-  verify-files checkpoint <checkpoint.json> <keys.json>`;
+  verify-files checkpoint <checkpoint.json> <keys.json>
+  verify-files export <day.jsonl> <day.checkpoint.json> [--keys <keys.json>]`;
 
 /** The checkpoint signer set inside a /keys file, or a signer set file itself. */
 function signerSetOf(v: unknown): CheckpointSignerSet | null {
@@ -69,6 +73,24 @@ async function main(argv: string[]): Promise<number> {
   }
   if (kind === "checkpoint" && rest.length === 2) {
     return (await checkCheckpoint(await load<unknown>(rest[0]), rest[1])) ? 0 : 1;
+  }
+  if (kind === "export" && (rest.length === 2 || (rest.length === 4 && rest[2] === "--keys"))) {
+    const [jsonlText, cp] = await Promise.all([readFile(rest[0], "utf8"), load<Checkpoint>(rest[1])]);
+    const keys = rest.length === 4 ? await load<KeySet>(rest[3]) : undefined;
+    const result = await verifyExportLines(jsonlText, cp, keys ? { keys } : undefined);
+    if (result.ok) {
+      console.log(`OK: ${result.count} exported ${result.count === 1 ? "entry verifies" : "entries verify"} against checkpoint at tree size ${cp.treeSize}`);
+      if (keys) {
+        console.log("OK: all required entry signatures verify" + (keys.testOnly ? " (test-only keys)" : ""));
+        if (keys.checkpointSigners) {
+          const v = await verifyCheckpointSignatures(cp, keys.checkpointSigners);
+          console.log("OK: " + describeCheckpointVerification(v, Boolean(keys.checkpointSigners.testOnly)));
+        }
+      }
+      return 0;
+    }
+    for (const e of result.errors) console.log("FAIL: " + e);
+    return 1;
   }
   console.error(usage);
   return 2;

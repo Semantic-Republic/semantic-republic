@@ -3,12 +3,21 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join, normalize } from "node:path";
 import { mockLog } from "./log.js";
-import { search } from "./core.js";
+import { search, Checkpoint } from "./core.js";
 import { publicKeys, KeySet } from "./sig.js";
 import { testSigningKeys } from "./testkeys.js";
 import { signCheckpoint, SignedCheckpoint } from "./checkpoint.js";
 import { testCheckpointSigners, publicCheckpointSignerSet } from "./checkpointkeys.js";
-import { Checkpoint } from "./core.js";
+import {
+  CC0_LICENSE,
+  queryEntriesRange,
+  findEntryByHash,
+  buildInclusionReceipt,
+  buildCauseChain,
+  buildExportIndex,
+  buildDailyExportJsonl,
+  buildDailyExportCheckpoint,
+} from "./query.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pub = join(here, "..", "..", "public");
@@ -35,8 +44,16 @@ const types: Record<string, string> = { ".html": "text/html", ".js": "text/javas
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://x");
-  const json = (v: unknown) => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(v)); };
-  const bad = (msg: string) => { res.writeHead(400, { "content-type": "application/json" }); res.end(JSON.stringify({ error: msg })); };
+  const json = (v: unknown, extraHeaders?: Record<string, string>) => {
+    res.writeHead(200, { "content-type": "application/json", ...extraHeaders });
+    res.end(JSON.stringify(v));
+  };
+  const err = (status: number, msg: string) => {
+    res.writeHead(status, { "content-type": "application/json" });
+    res.end(JSON.stringify({ error: msg }));
+  };
+  const bad = (msg: string) => err(400, msg);
+
   if (url.pathname === "/checkpoints/latest") return json(cp);
   const cpMatch = /^\/checkpoints\/(\d+)$/.exec(url.pathname);
   if (cpMatch) {
@@ -44,10 +61,60 @@ const server = createServer(async (req, res) => {
     if (n > log.events.length) return bad("tree size larger than the log");
     return json(await signed(await log.checkpointAt(n, started)));
   }
+  if (url.pathname === "/entries") {
+    const r = queryEntriesRange(log, url.searchParams.get("from"), url.searchParams.get("to"));
+    return r.ok ? json(r.value) : bad(r.error);
+  }
+  if (url.pathname.startsWith("/entries/")) {
+    const hash = url.pathname.slice("/entries/".length);
+    if (hash.includes("/")) return bad("invalid entry hash; expected 64 lowercase hex characters");
+    const r = findEntryByHash(log, hash);
+    if (!r.ok) return err(r.code === "not_found" ? 404 : 400, r.error);
+    return json(r.value.record);
+  }
+  if (url.pathname.startsWith("/proofs/inclusion/")) {
+    const hash = url.pathname.slice("/proofs/inclusion/".length);
+    if (hash.includes("/")) return bad("invalid entry hash; expected 64 lowercase hex characters");
+    const r = await buildInclusionReceipt(log, hash, url.searchParams.get("treeSize"), signed, started);
+    if (!r.ok) return err(r.code === "not_found" ? 404 : 400, r.error);
+    return json(r.value);
+  }
   if (url.pathname === "/proofs/consistency") {
     const from = size(url.searchParams.get("from")), to = size(url.searchParams.get("to") ?? String(cp.treeSize));
     if (!(from >= 1 && from <= to && to <= cp.treeSize)) return bad("need 1 <= from <= to <= latest tree size");
     return json(await log.consistency(from, to));
+  }
+  if (url.pathname.startsWith("/cause/")) {
+    const hash = url.pathname.slice("/cause/".length);
+    if (hash.includes("/")) return bad("invalid entry hash; expected 64 lowercase hex characters");
+    const r = await buildCauseChain(log, hash, cp);
+    if (!r.ok) {
+      const status = r.code === "not_found" ? 404 : r.code === "invalid_hash" ? 400 : 409;
+      return err(status, r.error);
+    }
+    return json(r.value);
+  }
+  if (url.pathname === "/exports" || url.pathname === "/exports/") {
+    return json(buildExportIndex(log, cp), { "x-license": CC0_LICENSE });
+  }
+  if (url.pathname.startsWith("/exports/")) {
+    const rest = url.pathname.slice("/exports/".length);
+    if (rest.includes("/")) return bad("invalid export path");
+    if (rest.endsWith(".jsonl")) {
+      const date = rest.slice(0, -".jsonl".length);
+      const r = await buildDailyExportJsonl(log, date);
+      if (!r.ok) return err(r.code === "not_found" ? 404 : 400, r.error);
+      res.writeHead(200, { "content-type": "application/x-ndjson; charset=utf-8", "x-license": CC0_LICENSE });
+      res.end(r.value);
+      return;
+    }
+    if (rest.endsWith(".checkpoint.json")) {
+      const date = rest.slice(0, -".checkpoint.json".length);
+      const r = await buildDailyExportCheckpoint(log, date, signed, started);
+      if (!r.ok) return err(r.code === "not_found" ? 404 : 400, r.error);
+      return json(r.value, { "x-license": CC0_LICENSE });
+    }
+    return err(404, "export not found");
   }
   if (url.pathname === "/keys") return json(keySet);
   if (url.pathname === "/search") {
