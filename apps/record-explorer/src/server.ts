@@ -6,16 +6,30 @@ import { mockLog } from "./log.js";
 import { search } from "./core.js";
 import { publicKeys, KeySet } from "./sig.js";
 import { testSigningKeys } from "./testkeys.js";
+import { signCheckpoint, SignedCheckpoint } from "./checkpoint.js";
+import { testCheckpointSigners, publicCheckpointSignerSet } from "./checkpointkeys.js";
+import { Checkpoint } from "./core.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pub = join(here, "..", "..", "public");
 const modules = join(here, "..", "..", "node_modules", "@noble");
 const log = await mockLog();
 const started = new Date().toISOString();
-const cp = await log.checkpoint(started);
+// Test-only checkpoint signers: 5 signers, 3 required. Their keys are derived from the published seed.
+const checkpointSigners = await testCheckpointSigners();
+const signedCache = new Map<string, Promise<SignedCheckpoint>>();
+/** Co-sign a checkpoint once per distinct (treeSize, root, time). */
+function signed(c: Checkpoint): Promise<SignedCheckpoint> {
+  const k = `${c.treeSize}|${c.root}|${c.time}`;
+  let v = signedCache.get(k);
+  if (!v) { v = signCheckpoint(c, checkpointSigners); signedCache.set(k, v); }
+  return v;
+}
+const cp = await signed(await log.checkpoint(started));
 // Test-only keys. The mock log is signed with them; they are not real keys of any body.
-const keySet: KeySet = { testOnly: true, keys: publicKeys(await testSigningKeys()) };
-const coreModules = new Set(["core.js", "sig.js", "continuity.js"]);
+const keySet: KeySet = { testOnly: true, keys: publicKeys(await testSigningKeys()),
+  checkpointSigners: publicCheckpointSignerSet(checkpointSigners) };
+const coreModules = new Set(["core.js", "sig.js", "continuity.js", "checkpoint.js"]);
 const size = (s: string | null) => (s !== null && /^\d+$/.test(s) ? Number(s) : NaN);
 const types: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".ico": "image/x-icon" };
 
@@ -28,7 +42,7 @@ const server = createServer(async (req, res) => {
   if (cpMatch) {
     const n = Number(cpMatch[1]);
     if (n > log.events.length) return bad("tree size larger than the log");
-    return json(await log.checkpointAt(n, started));
+    return json(await signed(await log.checkpointAt(n, started)));
   }
   if (url.pathname === "/proofs/consistency") {
     const from = size(url.searchParams.get("from")), to = size(url.searchParams.get("to") ?? String(cp.treeSize));

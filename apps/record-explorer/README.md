@@ -7,8 +7,18 @@ A minimal explorer for the Open Record (Article V of `docs/FOUNDING-CHARTER.md`,
   are derived from a seed published in the source, so anyone can recompute them. They are not real keys.
 - Serves checkpoints, consistency proofs between tree sizes (RFC 9162 §2.1.4) and search results with
   Inclusion Receipts.
-- The browser checks every receipt and every required signature locally and shows a **Verified** badge only
-  when both check out.
+- Co-signs every checkpoint with 5 test-only checkpoint signers, 3 of which are required. Each signer signs
+  with ML-DSA-65, Ed25519 and SLH-DSA-SHA2-128s (`src/checkpoint.ts`; keys in `src/checkpointkeys.ts` are
+  derived from the published seed and are not real). The signed bytes are a fixed domain-separation label,
+  a zero byte, and the canonical JSON of the checkpoint's `treeSize`, `root` and `time`, so a checkpoint
+  signature cannot double as an entry signature. A signer counts only when all three of its signatures
+  verify with that signer's own keys, and each signer counts once. Unknown signers, and signatures whose
+  `alg` or `kid` does not match the signer's key, do not count.
+- The browser checks every receipt and every required signature locally, and checks the latest checkpoint's
+  co-signatures against the published checkpoint signers. It shows a **Verified** badge only when all three
+  check out, and shows how many checkpoint signers verified, for example "Checkpoint signatures: 5 of 5
+  signers verified (3 required, test-only keys)." If the checkpoint signatures fail, every result is shown
+  as not verified.
 - The browser checks checkpoint continuity. It saves the latest checkpoint (`treeSize`, `root` and `time`
   only) in local storage under `open-record-explorer.saved-checkpoint`. On a later visit it compares the
   latest checkpoint with the saved one:
@@ -19,6 +29,9 @@ A minimal explorer for the Open Record (Article V of `docs/FOUNDING-CHARTER.md`,
     verifies the proof itself. If it verifies, the checkpoint is consistent with the last visit and the
     latest checkpoint is saved. If it does not, the page shows a warning;
   - smaller tree size, or the same size with a different root: the page shows a warning.
+
+  A checkpoint is saved for comparison on the next visit only after its signatures verify. If they do not,
+  the page says so and the saved checkpoint stays as it was.
 
   After a warning, or when the proof cannot be fetched or the latest checkpoint cannot be loaded, the saved
   checkpoint stays as it was. **Forget saved checkpoint** clears it. If the browser blocks local storage,
@@ -36,10 +49,10 @@ API (prototype subset of `docs/spec/open-record.md` §7):
 
 | Endpoint | Returns |
 |---|---|
-| `GET /checkpoints/latest`, `/checkpoints/{size}` | checkpoint (unsigned) |
+| `GET /checkpoints/latest`, `/checkpoints/{size}` | co-signed checkpoint, with a `sigs` field |
 | `GET /proofs/consistency?from=&to=` | consistency proof between two tree sizes |
 | `GET /search?q=&type=` | matching events, each with an Inclusion Receipt |
-| `GET /keys` | public keys for signature checks (test-only) |
+| `GET /keys` | public keys for signature checks, and the checkpoint signer set as `checkpointSigners` (test-only) |
 
 ## Checking the log without the web page
 
@@ -55,12 +68,13 @@ node dist/src/verify-files.js consistency old.json new.json proof.json
 curl -s "localhost:8787/search?q=championing" | node -p 'JSON.stringify(JSON.parse(require("fs").readFileSync(0))[0])' > item.json
 curl -s localhost:8787/keys > keys.json
 node dist/src/verify-files.js inclusion item.json new.json --keys keys.json
+node dist/src/verify-files.js checkpoint new.json keys.json
 ```
 
 The exit code is 0 when every check passes and 1 when one fails.
 
-Checkpoints are unsigned. The continuity check compares the latest checkpoint against what the same browser
+Checkpoint co-signing uses test-only keys. The continuity check compares the latest checkpoint against what the same browser
 saw on an earlier visit. It cannot detect a split view shown to different readers.
 
-Not yet included: checkpoint signatures, anchors on a public chain, real keys published as Civic Events,
+Not yet included: anchors on a public chain, signed tree heads every 10 minutes, real keys published as Civic Events,
 reading from the local contracts.

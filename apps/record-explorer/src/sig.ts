@@ -1,8 +1,11 @@
-// Signature algorithms for the record core: ML-DSA-65 (FIPS 204) and Ed25519 (RFC 8032).
+// Signature algorithms for the record core: ML-DSA-65 (FIPS 204), Ed25519 (RFC 8032) and, for checkpoints,
+// SLH-DSA-SHA2-128s (FIPS 205).
 // Pure functions, no I/O; runs in Node and in the browser.
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { ed25519 } from "@noble/curves/ed25519.js";
+import { slh_dsa_sha2_128s } from "@noble/post-quantum/slh-dsa.js";
 import { CivicEvent, Signature, SignatureVerifier, toHex, toB64, fromB64, signingBytes } from "./core.js";
+import type { CheckpointSignerSet } from "./checkpoint.js";
 
 export const ML_DSA_65 = "ml-dsa-65";
 export const ED25519 = "ed25519";
@@ -13,7 +16,7 @@ export interface PublicKey { alg: string; kid: string; key: string }
 /** A signing key pair. Only test keys exist in this repository. */
 export interface SigningKey { alg: string; kid: string; secretKey: Uint8Array; publicKey: Uint8Array }
 /** A published key set, as served by the explorer and read by the file verifier. */
-export interface KeySet { testOnly: boolean; keys: PublicKey[] }
+export interface KeySet { testOnly: boolean; keys: PublicKey[]; checkpointSigners?: CheckpointSignerSet }
 
 /** Key id: hex of the first 16 bytes of SHA-256(alg || 0x00 || public key). */
 export async function keyId(alg: string, publicKey: Uint8Array): Promise<string> {

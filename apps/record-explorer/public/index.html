@@ -14,13 +14,14 @@ input,select,button{font-size:1rem;padding:.4rem}
 </style></head>
 <body>
 <h1>Open Record Explorer</h1>
-<p class="meta">Every result is verified in your browser: its inclusion receipt against the published checkpoint, and its ML-DSA-65 and Ed25519 signatures against the published keys. Nothing is taken on trust.</p>
+<p class="meta">Every result is verified in your browser: its inclusion receipt against the published checkpoint, and its ML-DSA-65 and Ed25519 signatures against the published keys, and the checkpoint's co-signatures against the published checkpoint signers. Nothing is taken on trust.</p>
 <form id="f"><input id="q" placeholder="Search the record…" size="40">
 <select id="t"><option value="">All types</option><option>idea.create</option><option>idea.aggregate</option>
 <option>official.champion</option><option>official.post</option><option>official.reply</option>
 <option>signal.tally</option><option>assembly.vote.result</option><option>pause.invoke</option><option>record.suppression</option></select>
 <button>Search</button></form>
 <p id="cp" class="meta"></p>
+<p id="cpsig" class="meta"></p>
 <p id="continuity" role="status" aria-live="polite"></p>
 <p><button type="button" id="forget">Forget saved checkpoint</button></p>
 <p id="keys" class="meta"></p><div id="out"></div>
@@ -35,6 +36,7 @@ input,select,button{font-size:1rem;padding:.4rem}
 import { verifyEvent, verifySignatures, PRODUCING_BODY_POLICY } from "./core.js";
 import { HybridVerifier } from "./sig.js";
 import { checkContinuity, forgetSaved, openStore, MESSAGES } from "./continuity.js";
+import { verifyCheckpointSignatures, describeCheckpointVerification } from "./checkpoint.js";
 
 const status = document.getElementById("continuity");
 function showContinuity(message, warning) {
@@ -52,10 +54,28 @@ async function getJson(url) {
 let cp = null;
 try { cp = await getJson("/checkpoints/latest"); } catch { cp = null; }
 
+let keySet = null;
+try { keySet = await getJson("/keys"); } catch { keySet = null; }
+
+// Checkpoint co-signatures: verified in the browser before any result is shown as Verified, and before the
+// checkpoint can be saved for comparison on the next visit.
+let cpSigOk = false;
+const cpSigLine = document.getElementById("cpsig");
+if (!cp) {
+  cpSigLine.textContent = "Checkpoint signatures: not checked, because the latest checkpoint could not be loaded.";
+} else if (!keySet || !keySet.checkpointSigners) {
+  cpSigLine.textContent = "Checkpoint signatures: could not be checked, because the checkpoint signers could not be loaded.";
+} else {
+  const set = keySet.checkpointSigners;
+  const v = await verifyCheckpointSignatures(cp, set);
+  cpSigOk = v.ok;
+  cpSigLine.textContent = describeCheckpointVerification(v, Boolean(set.testOnly)) + (v.ok ? "." : ". Warning: the checkpoint signatures do not verify.");
+}
+
 // Checkpoint continuity: compare the latest checkpoint with the one this browser saved on an earlier visit.
 // The saved checkpoint stays in this browser; only the two tree sizes are sent to fetch a consistency proof.
 try {
-  const outcome = await checkContinuity(store, cp, (from, to) => getJson(`/proofs/consistency?from=${from}&to=${to}`));
+  const outcome = await checkContinuity(store, cp, (from, to) => getJson(`/proofs/consistency?from=${from}&to=${to}`), cpSigOk);
   showContinuity(outcome.message, outcome.warning);
 } catch {
   showContinuity(MESSAGES.unchecked, false);
@@ -70,7 +90,7 @@ else document.getElementById("cp").textContent = "Checkpoint: could not be loade
 
 let verifier = null;
 try {
-  const keySet = await getJson("/keys");
+  if (!keySet) throw new Error("no keys");
   verifier = new HybridVerifier(keySet.keys);
   document.getElementById("keys").textContent = `Signing keys: ${keySet.keys.map((k) => `${k.alg} ${k.kid.slice(0,12)}…`).join(", ")}${keySet.testOnly ? " (test-only keys, not real)" : ""}`;
 } catch {
@@ -88,8 +108,8 @@ async function run() {
   for (const { event: e, receipt: r } of hits) {
     const receiptOk = cp ? await verifyEvent(e, r, cp) : false;
     const sigOk = verifier ? await verifySignatures(e, verifier, PRODUCING_BODY_POLICY) : false;
-    const ok = receiptOk && sigOk;
-    const detail = `receipt ${receiptOk ? "ok" : "failed"}, signatures ${sigOk ? "ok" : "failed"}`;
+    const ok = receiptOk && sigOk && cpSigOk;
+    const detail = `receipt ${receiptOk ? "ok" : "failed"}, signatures ${sigOk ? "ok" : "failed"}, checkpoint signatures ${cpSigOk ? "ok" : "failed"}`;
     const who = e.actor.via ? `${e.actor.id} (by named staffer ${e.actor.via})` : `${e.actor.id}${e.actor.kind === "office" ? " (personally)" : ""}`;
     const cause = e.cause ? `Cause: rule ${e.cause.rule}, ${e.cause.charter}${e.cause.event ? `, event ${e.cause.event.slice(0,12)}…` : ""}` : "Cause: none (spontaneous)";
     const d = document.createElement("div"); d.className = "card";

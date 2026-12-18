@@ -38,6 +38,7 @@ export const MESSAGES = {
   unchecked: "Checkpoint continuity could not be checked.",
   unavailable: "Checkpoint comparison is unavailable in this browser.",
   notLoaded: "The latest checkpoint could not be loaded, so checkpoint continuity was not checked.",
+  signaturesFailed: "Checkpoint signatures did not verify, so this checkpoint was not saved for comparison.",
   forgotten: "Saved checkpoint forgotten. It will be saved again on your next visit.",
 } as const;
 
@@ -140,7 +141,7 @@ export async function compareCheckpoints(
   return { state: "not-extended", message: MESSAGES.notExtended, warning: true, save: null };
 }
 
-export interface ContinuityOutcome extends ContinuityView { state: ContinuityState | "unavailable" | "not-loaded" }
+export interface ContinuityOutcome extends ContinuityView { state: ContinuityState | "unavailable" | "not-loaded" | "signatures-failed" }
 
 /**
  * Run the continuity check for one page load: read the saved checkpoint, compare, and save when the result
@@ -150,8 +151,11 @@ export async function checkContinuity(
   access: StoreAccess,
   latest: unknown,
   fetchProof: (from: number, to: number) => Promise<unknown>,
+  signaturesVerified = true,
 ): Promise<ContinuityOutcome> {
   if (!isCheckpoint(latest)) return { state: "not-loaded", message: MESSAGES.notLoaded, warning: false };
+  // A checkpoint is saved for comparison on the next visit only after its signatures verify.
+  if (!signaturesVerified) return { state: "signatures-failed", message: MESSAGES.signaturesFailed, warning: true };
   if (!access.ok) return { state: "unavailable", message: MESSAGES.unavailable, warning: false };
   let saved: SavedCheckpoint | null;
   try {
