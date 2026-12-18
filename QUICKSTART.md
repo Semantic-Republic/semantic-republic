@@ -48,7 +48,7 @@ Requires Node.js 20.19 or later.
 ```bash
 cd apps/record-explorer
 npm ci
-npm test      # 39 unit tests
+npm test      # 54 unit tests
 npm start     # http://localhost:8787 — mock Open Record
 ```
 
@@ -60,6 +60,7 @@ This prototype builds a hash-chained mock log of signed Civic Events and an RFC 
 - **Inclusion receipts.** Search results come with RFC 9162 inclusion receipts.
 - **Consistency proofs.** RFC 9162 consistency proofs show that an earlier tree is a prefix of a later one, and a verifier checks them.
 - **Browser check.** The browser checks every receipt and every required signature locally. It shows a **Verified** badge only when both check out.
+- **Checkpoint continuity in the browser.** The browser saves the latest checkpoint (tree size, root and time) in its own local storage. On a later visit it compares the latest checkpoint with the saved one. If the log has grown, it fetches a consistency proof and verifies it locally. It reports a first visit, an unchanged checkpoint, a checkpoint consistent with the last visit, or a warning that the record does not extend the earlier checkpoint or that the checkpoint is smaller or different. A failed check leaves the saved checkpoint unchanged. **Forget saved checkpoint** clears the saved value.
 
 Prototype API endpoints:
 
@@ -94,8 +95,9 @@ The exit code is 0 when every check passes and 1 when one fails.
 - Checkpoint co-signing and signed tree heads; checkpoints are unsigned.
 - Real signing keys and key history.
 - The `/entries`, `/proofs/inclusion`, `/cause` and `/exports` endpoints.
-- Consistency proof checking in the browser.
 - Reading events from the local contracts.
+
+Checkpoints are unsigned. The continuity check compares the latest checkpoint against what the same browser saw before; it does not prove anything to anyone else, because a reader who clears storage, or uses another browser, starts fresh.
 
 See `apps/record-explorer/README.md` and `docs/IMPLEMENTED.md`.
 

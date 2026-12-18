@@ -9,6 +9,22 @@ A minimal explorer for the Open Record (Article V of `docs/FOUNDING-CHARTER.md`,
   Inclusion Receipts.
 - The browser checks every receipt and every required signature locally and shows a **Verified** badge only
   when both check out.
+- The browser checks checkpoint continuity. It saves the latest checkpoint (`treeSize`, `root` and `time`
+  only) in local storage under `open-record-explorer.saved-checkpoint`. On a later visit it compares the
+  latest checkpoint with the saved one:
+  - nothing saved, or a saved value that is unreadable or malformed: first visit, and the latest checkpoint
+    is saved;
+  - same tree size and same root: unchanged;
+  - larger tree size: the browser fetches `GET /proofs/consistency?from=<saved size>&to=<latest size>` and
+    verifies the proof itself. If it verifies, the checkpoint is consistent with the last visit and the
+    latest checkpoint is saved. If it does not, the page shows a warning;
+  - smaller tree size, or the same size with a different root: the page shows a warning.
+
+  After a warning, or when the proof cannot be fetched or the latest checkpoint cannot be loaded, the saved
+  checkpoint stays as it was. **Forget saved checkpoint** clears it. If the browser blocks local storage,
+  the page still loads and verifies results, and says that checkpoint comparison is unavailable. The saved
+  checkpoint never leaves the browser; the proof request carries only the two tree sizes. The comparison
+  logic is in `src/continuity.ts`.
 
 ```
 npm ci
@@ -42,6 +58,9 @@ node dist/src/verify-files.js inclusion item.json new.json --keys keys.json
 ```
 
 The exit code is 0 when every check passes and 1 when one fails.
+
+Checkpoints are unsigned. The continuity check compares the latest checkpoint against what the same browser
+saw on an earlier visit. It cannot detect a split view shown to different readers.
 
 Not yet included: checkpoint signatures, anchors on a public chain, real keys published as Civic Events,
 reading from the local contracts.

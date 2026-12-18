@@ -15,7 +15,7 @@ const started = new Date().toISOString();
 const cp = await log.checkpoint(started);
 // Test-only keys. The mock log is signed with them; they are not real keys of any body.
 const keySet: KeySet = { testOnly: true, keys: publicKeys(await testSigningKeys()) };
-const coreModules = new Set(["core.js", "sig.js"]);
+const coreModules = new Set(["core.js", "sig.js", "continuity.js"]);
 const size = (s: string | null) => (s !== null && /^\d+$/.test(s) ? Number(s) : NaN);
 const types: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".ico": "image/x-icon" };
 

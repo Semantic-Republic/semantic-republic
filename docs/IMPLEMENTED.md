@@ -67,6 +67,7 @@ are specified, not present under `contracts/src/`.
 | `SignatureVerifier` interface and per-`seq` algorithm policy | `open-record.md` §6 | Implemented (prototype) | `src/core.ts` |
 | Entry signatures, ML-DSA-65 AND Ed25519 | `open-record.md` §6 | Implemented (prototype, test keys only) | `src/sig.ts`; keys in `src/testkeys.ts` are derived from a public seed and are not real |
 | Browser shows Verified only when receipt and required signatures check out | `open-record.md` §8, §10 | Implemented (prototype) | `public/index.html` |
+| Browser checks that the latest checkpoint extends the checkpoint it saved on an earlier visit, using a consistency proof | `open-record.md` §4 | Implemented (prototype) | `public/index.html`, `src/continuity.ts`; checkpoints are unsigned, and the check compares against what the same browser saw before |
 | Command-line verifier for proofs and receipts saved as files | `open-record.md` §4 | Implemented (prototype) | `src/verify-files.ts` |
 | Checkpoint anchors on Ethereum L1 and the standby chain | `open-record.md` §5 | Specified | not included; no public-chain anchoring in this repository |
 | Checkpoint co-signing (3-of-5, ML-DSA AND Ed25519 AND SLH-DSA) and signed tree heads | `open-record.md` §5, §6 | Specified | checkpoints are unsigned |

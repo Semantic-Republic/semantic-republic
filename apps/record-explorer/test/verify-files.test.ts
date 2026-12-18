@@ -76,7 +76,7 @@ test("explorer serves consistency proofs, keys, checkpoints and browser modules"
     const keys = await (await get("/keys")).json() as KeySet;
     assert.equal(keys.testOnly, true);
     assert.deepEqual(keys.keys.map((k) => k.alg), ["ml-dsa-65", "ed25519"]);
-    for (const p of ["/", "/core.js", "/sig.js", "/vendor/@noble/post-quantum/ml-dsa.js", "/vendor/@noble/curves/ed25519.js", "/vendor/@noble/hashes/sha3.js"]) {
+    for (const p of ["/", "/core.js", "/sig.js", "/continuity.js", "/vendor/@noble/post-quantum/ml-dsa.js", "/vendor/@noble/curves/ed25519.js", "/vendor/@noble/hashes/sha3.js"]) {
       assert.equal((await get(p)).status, 200, p);
     }
     for (const p of ["/server.js", "/testkeys.js", "/vendor/@noble/post-quantum/package.json", "/vendor/@noble/../../package.json"]) {
