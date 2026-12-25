@@ -43,6 +43,8 @@ contract EnrollmentGate is Roles {
     error ZeroCommitment();
     error CommitmentQueued();
     error CommitmentEnrolled();
+    error InvalidEpochMonth();
+    error EpochMonthOutOfWindow();
 
     constructor(
         address governance_,
@@ -79,6 +81,11 @@ contract EnrollmentGate is Roles {
         if (address(verifier) == address(0)) revert NoVerifier();
         if (!isAcceptableAttesterRoot(s.attesterRoot)) revert StaleAttesterRoot();
         if (!verifier.verify(s, proof)) revert InvalidProof();
+        // The issuance month must be recent, so an old credential cannot enroll while its Attester root
+        // is still accepted.
+        uint256 em = uint256(s.epochMonth) % 100;
+        if (em == 0 || em > 12) revert InvalidEpochMonth();
+        if (!isAcceptableEpochMonth(s.epochMonth)) revert EpochMonthOutOfWindow();
         uint256 gid = groups.groupOf(s.districtId); // reverts on unknown district
         // A zero, repeated or already inserted commitment would make flushBatch revert and block the
         // district's queue, so it is refused here, before the DUN is consumed.
@@ -126,5 +133,27 @@ contract EnrollmentGate is Roles {
         lastFlush[districtId] = block.timestamp;
         groups.insertBatch(districtId, batch);
         emit BatchFlushed(districtId, n);
+    }
+
+    /// @notice True if `epochMonth` (YYYYMM, UTC) is the current month or the previous month.
+    function isAcceptableEpochMonth(uint32 epochMonth) public view returns (bool) {
+        uint256 m = uint256(epochMonth) % 100;
+        if (m == 0 || m > 12) return false;
+        (uint256 year, uint256 month) = _utcYearMonth(block.timestamp);
+        uint256 current = year * 100 + month;
+        uint256 previous = month == 1 ? (year - 1) * 100 + 12 : current - 1;
+        return epochMonth == current || epochMonth == previous;
+    }
+
+    /// @dev UTC year and month of `timestamp`, using the days-to-civil-date algorithm (Howard Hinnant).
+    function _utcYearMonth(uint256 timestamp) internal pure returns (uint256 year, uint256 month) {
+        uint256 z = timestamp / 1 days + 719468;
+        uint256 era = z / 146097;
+        uint256 doe = z - era * 146097;
+        uint256 yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+        uint256 doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        uint256 mp = (5 * doy + 2) / 153;
+        month = mp < 10 ? mp + 3 : mp - 9;
+        year = yoe + era * 400 + (month <= 2 ? 1 : 0);
     }
 }

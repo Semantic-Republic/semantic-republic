@@ -82,7 +82,7 @@ contract InvariantPartialTest is Test {
         vm.prank(address(gate));
         dg.insertBatch(D1, c);
         message = uint256(keccak256("ballot-payload")) >> 8;
-        vm.warp(8 days);
+        vm.warp(1792065600); // 2026-10-15 12:00 UTC, the fixture issuance month
     }
 
     // ------------------------------------------------------------------ helpers

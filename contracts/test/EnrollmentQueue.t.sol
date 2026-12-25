@@ -41,7 +41,7 @@ contract EnrollmentQueueTest is Base {
         dg.createDistrict(D2);
         gate.setVerifier(new MockEnrollmentVerifier());
         vm.stopPrank();
-        vm.warp(WEEK + 1);
+        vm.warp(1792065600); // 2026-10-15 12:00 UTC, the fixture issuance month
     }
 
     function _sig(bytes32 dun, uint256 c) internal view returns (IEnrollmentVerifier.EnrollmentSignals memory s) {

@@ -42,7 +42,7 @@ contract EnrollmentCircuitTest is Base {
         dg.createDistrict(D1);
         gate.setVerifier(ver);
         vm.stopPrank();
-        vm.warp(8 days);
+        vm.warp(1792065600); // 2026-10-15 12:00 UTC, the fixture issuance month
     }
 
     function _load(string memory who)
