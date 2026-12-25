@@ -5,6 +5,7 @@ import {
 } from "./core.js";
 import { RecordLog } from "./log.js";
 import { HybridVerifier, KeySet } from "./sig.js";
+import { KeyHistory, checkEntryKeys } from "./keyhistory.js";
 import { SignedCheckpoint, verifyCheckpointSignatures } from "./checkpoint.js";
 
 export const CC0_LICENSE = "CC0-1.0";
@@ -300,17 +301,21 @@ export async function buildDailyExportCheckpoint(
 export async function verifyExportLines(
   jsonlText: string,
   cp: Checkpoint,
-  options?: { keys?: KeySet },
+  options?: { keys?: KeySet; history?: KeyHistory },
 ): Promise<ExportVerification> {
   const errors: string[] = [];
   const rawLines = jsonlText.split(/\r?\n/).filter((l) => l.trim().length > 0);
   if (rawLines.length === 0) {
     return { ok: false, count: 0, errors: ["export contains no entries"] };
   }
-  const verifier = options?.keys ? new HybridVerifier(options.keys.keys) : null;
+  // With key history derived from the log, entry signatures are checked against the keys valid at each seq.
+  // Without it, a key set checks signatures against its fixed list of keys.
+  const history = options?.history ?? null;
+  const verifier = !history && options?.keys ? new HybridVerifier(options.keys.keys) : null;
   let signaturesVerified: boolean | undefined = verifier ? true : undefined;
   let checkpointVerified: boolean | undefined;
 
+  if (history) signaturesVerified = true;
   if (options?.keys?.checkpointSigners) {
     const v = await verifyCheckpointSignatures(cp, options.keys.checkpointSigners);
     checkpointVerified = v.ok;
@@ -352,7 +357,13 @@ export async function verifyExportLines(
         errors.push(`line ${i + 1} (seq ${event.seq}): prev hash chain link broken`);
       }
     }
-    if (verifier) {
+    if (history) {
+      const c = await checkEntryKeys(event, history, PRODUCING_BODY_POLICY);
+      if (!c.ok) {
+        signaturesVerified = false;
+        errors.push(`line ${i + 1} (seq ${event.seq}): ${c.reason}`);
+      }
+    } else if (verifier) {
       const sigOk = await verifySignatures(event, verifier, PRODUCING_BODY_POLICY);
       if (!sigOk) {
         signaturesVerified = false;

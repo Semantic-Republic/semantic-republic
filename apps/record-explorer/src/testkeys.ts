@@ -13,10 +13,19 @@ async function seedFor(alg: string): Promise<Uint8Array> {
   return new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", data));
 }
 
-/** Deterministic test-only ML-DSA-65 and Ed25519 key pairs for a producing body. */
-export async function testSigningKeys(): Promise<SigningKey[]> {
-  const pq = ml_dsa65.keygen(await seedFor(ML_DSA_65));
-  const edSecret = await seedFor(ED25519);
+async function seedForLabel(label: string, alg: string): Promise<Uint8Array> {
+  const data = new TextEncoder().encode(TEST_ONLY_SEED + ":" + label + ":" + alg);
+  return new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", data));
+}
+
+/**
+ * Deterministic test-only ML-DSA-65 and Ed25519 key pairs for a producing body. The default label gives the
+ * first key set, published by the mock log's bootstrap. Other labels give further test-only key sets, such as
+ * the replacement keys published later in the mock log.
+ */
+export async function testSigningKeys(label?: string): Promise<SigningKey[]> {
+  const pq = ml_dsa65.keygen(label ? await seedForLabel(label, ML_DSA_65) : await seedFor(ML_DSA_65));
+  const edSecret = label ? await seedForLabel(label, ED25519) : await seedFor(ED25519);
   const edPublic = ed25519.getPublicKey(edSecret);
   return [
     { alg: ML_DSA_65, kid: await keyId(ML_DSA_65, pq.publicKey), secretKey: pq.secretKey, publicKey: pq.publicKey },

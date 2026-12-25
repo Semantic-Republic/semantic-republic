@@ -4,7 +4,8 @@ import { CivicEvent, entryHash, verifySignatures, verifyEvent, verifyChain, requ
   PRODUCING_BODY_POLICY, SignaturePolicy } from "../src/core.js";
 import { HybridVerifier, makeSigner, publicKeys, ML_DSA_65, ED25519, SigningKey } from "../src/sig.js";
 import { testSigningKeys } from "../src/testkeys.js";
-import { mockLog, RecordLog } from "../src/log.js";
+import { mockLog, RecordLog, REPLACEMENT_KEY_LABEL } from "../src/log.js";
+import { deriveKeyHistory, checkEntryKeys } from "../src/keyhistory.js";
 
 const keys = await testSigningKeys();
 const verifier = new HybridVerifier(publicKeys(keys));
@@ -106,8 +107,11 @@ test("the entry hash covers the signature set and the chain links signed entries
 
 test("mock log: every event has valid hybrid signatures and verifies against the checkpoint", async () => {
   const log = await mockLog(), cp = await log.checkpoint();
+  // The mock log rotates its keys, so each entry is checked against the keys valid at its seq.
+  const allKeys = new HybridVerifier([...publicKeys(keys), ...publicKeys(await testSigningKeys(REPLACEMENT_KEY_LABEL))]);
   for (const e of log.events) {
-    assert.ok(await verifySignatures(e, verifier), `seq ${e.seq}`);
+    assert.ok(await verifySignatures(e, allKeys), `seq ${e.seq}`);
+    assert.ok((await checkEntryKeys(e, await deriveKeyHistory(log.events))).ok, `seq ${e.seq}`);
     assert.ok(await verifyEvent(e, await log.receipt(e.seq), cp), `seq ${e.seq}`);
   }
 });

@@ -147,7 +147,7 @@ test("search by text and type; staffer attribution preserved", async () => {
 
 test("rule-driven events carry a cause", async () => {
   const log = await mockLog();
-  for (const e of log.events) if (!["official.post", "official.reply"].includes(e.type)) assert.ok(e.cause, e.type);
+  for (const e of log.events) if (!["official.post", "official.reply", "key.publish", "key.revoke"].includes(e.type)) assert.ok(e.cause, e.type);
 });
 
 test("entry hash is domain-separated", async () => {

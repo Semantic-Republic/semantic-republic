@@ -1,7 +1,20 @@
 import { CivicEvent, Checkpoint, Receipt, ConsistencyProof, ZERO, Cell, GeoTree, entryHash, merkleRoot, inclusionPath,
   consistencyProof, suppress } from "./core.js";
-import { Signer, makeSigner } from "./sig.js";
+import { Signer, makeSigner, publicKeys, SigningKey } from "./sig.js";
 import { testSigningKeys } from "./testkeys.js";
+import { deriveKeyHistory, checkEntryKeys, KEY_PUBLISH, KEY_REVOKE } from "./keyhistory.js";
+
+/** Label of the replacement test-only key set published later in the mock log. */
+export const REPLACEMENT_KEY_LABEL = "replacement-1";
+
+/** A key.publish entry body listing the public halves of the given keys. */
+export function publishBody(keys: SigningKey[]): Record<string, unknown> {
+  return { keys: publicKeys(keys).map((k) => ({ alg: k.alg, kid: k.kid, key: k.key })) };
+}
+/** A key.revoke entry body naming the given keys by alg and kid. */
+export function revokeBody(keys: { alg: string; kid: string }[]): Record<string, unknown> {
+  return { keys: keys.map((k) => ({ alg: k.alg, kid: k.kid })) };
+}
 
 export const GEO: GeoTree = { "SD-12": "Brown County", "SD-13": "Brown County", "Brown County": "South Dakota" };
 
@@ -21,8 +34,15 @@ export class RecordLog {
   events: CivicEvent[] = [];
   hashes: string[] = [];
 
-  /** With a signer, every appended entry carries a signature set over its canonical bytes. */
-  constructor(private signer?: Signer) {}
+  /**
+   * With a signer, every appended entry carries a signature set over its canonical bytes. With keyChecks,
+   * the append check applies the key history rule (spec §6): an entry is appended only if it passes
+   * checkEntryKeys against the key history of the log with the entry added. A rejected entry is not appended.
+   */
+  constructor(private signer?: Signer, private keyChecks = false) {}
+
+  /** Switch the signer, for example after a key rotation. */
+  setSigner(signer: Signer): void { this.signer = signer; }
 
   async append(e: Omit<CivicEvent, "seq" | "prev" | "schema" | "sig">): Promise<CivicEvent> {
     const full: CivicEvent = {
@@ -32,6 +52,11 @@ export class RecordLog {
       ...e,
     } as CivicEvent;
     if (this.signer) full.sig = await this.signer(full);
+    if (this.keyChecks) {
+      const history = await deriveKeyHistory([...this.events, full]);
+      const check = await checkEntryKeys(full, history);
+      if (!check.ok) throw new Error(`append rejected at seq ${full.seq} (${full.type}): ${check.reason}`);
+    }
     this.events.push(full);
     this.hashes.push(await entryHash(full));
     return full;
@@ -52,10 +77,24 @@ export class RecordLog {
   }
 }
 
-/** Mock civic events covering both views and attribution, signed with the test-only keys. */
+/**
+ * Mock civic events covering both views and attribution, signed with test-only keys.
+ *
+ * Key history in the mock log:
+ * - seq 0: bootstrap key.publish of the first test-only key set, signed by those keys;
+ * - the original mock events follow, signed with the first key set;
+ * - key.publish of a replacement test-only key set, signed with the first key set;
+ * - one entry signed with the replacement key set while the first key set is still valid;
+ * - key.revoke of the first test-only key set, signed with the replacement key set;
+ * - one entry signed with the replacement key set.
+ */
 export async function mockLog(): Promise<RecordLog> {
-  const log = new RecordLog(makeSigner(await testSigningKeys()));
+  const first = await testSigningKeys();
+  const replacement = await testSigningKeys(REPLACEMENT_KEY_LABEL);
+  const log = new RecordLog(makeSigner(first), true);
   const t = (d: number) => new Date(Date.UTC(2026, 9, 1 + d, 14)).toISOString();
+  const admin = { kind: "system", id: "republic" };
+  await log.append({ type: KEY_PUBLISH, time: t(0), actor: admin, body: publishBody(first), cause: null });
   const idea = await log.append({ type: "idea.create", time: t(0), actor: { kind: "system", id: "republic" },
     subject: { kind: "idea", id: "idea:7f3a" }, body: { title: "Rural broadband co-op pilot", district: "SD-12" },
     cause: { rule: "U.5", charter: "Article U" } });
@@ -87,5 +126,13 @@ export async function mockLog(): Promise<RecordLog> {
     cause: { rule: "F-R.17", charter: "Appendix Identity" } });
   await log.append({ type: "official.reply", time: t(10), actor: { kind: "office", id: "office:sd-house-12" },
     subject: { kind: "idea", id: "idea:7f3a" }, body: { text: "Thanks for the signal. Bill text is next." }, cause: null });
+  await log.append({ type: KEY_PUBLISH, time: t(10), actor: admin, body: publishBody(replacement), cause: null });
+  log.setSigner(makeSigner(replacement));
+  await log.append({ type: "official.post", time: t(10), actor: { kind: "office", id: "office:sd-house-12" },
+    subject: { kind: "idea", id: "idea:7f3a" }, body: { text: "Signed with the replacement key." }, cause: null });
+  await log.append({ type: KEY_REVOKE, time: t(10), actor: admin, body: revokeBody(first), cause: null });
+  await log.append({ type: "official.post", time: t(10), actor: { kind: "office", id: "office:sd-house-12" },
+    subject: { kind: "idea", id: "idea:7f3a" }, body: { text: "Signed after the first key was revoked." }, cause: null });
   return log;
 }
+

@@ -51,7 +51,7 @@ Each Civic Event is a JSON object, canonicalized with **RFC 8785 (JCS)** before 
 **Entry hash** = `SHA-256(0x02 ‖ JCS(entry without sig) ‖ JCS(sig))`.
 
 ### 2.1 Type registry
-`idea.create`, `idea.milestone`, `idea.aggregate`, `signal.tally`, `official.champion`, `official.post`, `official.reply`, `official.commit`, `assembly.proposal`, `assembly.vote.result`, `pause.invoke`, `pause.expire`, `pause.lift`, `conformance.result`, `upgrade.ratified`, `attester.status`, `agent.receipt`, `capture.finding`, `record.correction`, `record.withheld`, `record.suppression`, `policy.floor`. Each type ships with a JSON Schema and a plain-language description (OR.3.4).
+`idea.create`, `idea.milestone`, `idea.aggregate`, `signal.tally`, `official.champion`, `official.post`, `official.reply`, `official.commit`, `assembly.proposal`, `assembly.vote.result`, `pause.invoke`, `pause.expire`, `pause.lift`, `conformance.result`, `upgrade.ratified`, `attester.status`, `agent.receipt`, `capture.finding`, `record.correction`, `record.withheld`, `record.suppression`, `policy.floor`, `key.publish`, `key.revoke`. Each type ships with a JSON Schema and a plain-language description (OR.3.4).
 
 ## 3. Merkle structure
 
@@ -93,6 +93,22 @@ Consistent with spec-credential §16 and Invariants 32–33:
 
 - Each `sig` element names its `alg` and `kid`. Keys are published as Civic Events (`key.publish`, `key.revoke`) so key history is itself in the Record.
 - Verifiers accept an entry only if **every** algorithm required by the policy in force at that `seq` verifies. Algorithm policy is changed through EA.5, never by a client.
+### 6.1 Key events and key history (prototype rules)
+
+The points below that §6 does not state are prototype choices. They apply to entry signing keys.
+
+**Event shape.** A `key.publish` body is `{ "keys": [ { "alg": "ml-dsa-65", "kid": "<key id>", "key": "<base64 public key>" }, … ] }`. A `key.revoke` body is `{ "keys": [ { "alg": "…", "kid": "…" }, … ] }`. `keys` is a non-empty array, and no other body fields are allowed. On publish, `kid` must equal the key id computed from `alg` and `key`. `alg` is `ml-dsa-65` or `ed25519`. Key events have `cause: null`.
+
+**Bootstrap.** The entry at `seq` 0 must be a `key.publish`. It is accepted only if it is well formed and its signatures verify, under the policy at `seq` 0, against the keys it publishes itself. Its `actor.id` becomes the **key administrator**. If `seq` 0 is not an accepted bootstrap, the log has no key history, and no entry signature can be accepted from key history.
+
+**Who may publish or revoke.** After the bootstrap, only an event whose `actor.id` is the key administrator may publish or revoke keys. The event must also be signed by keys that are valid at its own `seq`.
+
+**Validity by seq.** A key is valid for the entry at `seq` S if it was published at a `seq` P with P < S, and it has not been revoked at a `seq` R with R ≤ S. So a key cannot sign the event that publishes it (except in the bootstrap), entries signed before a revocation stay valid, and entries signed at or after the revocation `seq` are rejected. A key revoked by a `key.revoke` event cannot sign that event.
+
+**Rejected key events.** A key event is rejected, and changes nothing, if it is malformed, if its actor is not the key administrator, if its signatures do not verify under keys valid at its `seq`, if it publishes a key that was published before (including a revoked key, which is never revived), or if it revokes a key that was never published or is already revoked. A rejected key event stays in the log, is listed as rejected in the key history, and is itself not accepted.
+
+**Deriving history.** A verifier derives key history from the log entries, starting at `seq` 0, and checks that those entries are the log committed to by a checkpoint it has verified: an intact hash chain, the checkpoint's tree size, and the checkpoint's Merkle root. A key list served by a server, such as `GET /keys`, is not a substitute for this derivation.
+
 - The prototype (§10) verifies entry signatures through a `SignatureVerifier` interface, with ML-DSA-65 AND Ed25519 required for every entry and test-only keys. The prototype also verifies checkpoint co-signatures from 3 of 5 test-only checkpoint signers, each signing with ML-DSA-65, Ed25519 and SLH-DSA-SHA2-128s.
 
 ## 7. Query API
@@ -148,12 +164,12 @@ TypeScript, Node 20; the only runtime dependencies are the pure-JavaScript `@nob
 - generates mock Civic Events, chains them and signs each with test-only ML-DSA-65 and Ed25519 keys;
 - builds the RFC 9162 tree, receipts and consistency proofs, and serves the query API (`/entries`, `/entries/{hash}`, `/proofs/inclusion/{hash}`, `/proofs/consistency`, `/search`, `/cause/{hash}`, and CC0 daily `/exports/`);
 - co-signs checkpoints with 5 test-only checkpoint signers, 3 required, each signing with ML-DSA-65, Ed25519 and SLH-DSA-SHA2-128s, and serves them with a `sigs` field;
-- verifies receipts and the required signatures in the browser, and the checkpoint co-signatures against the published checkpoint signer set;
+- verifies receipts and the required signatures in the browser, checking entry signatures against the key history it derives from the log, and the checkpoint co-signatures against the published checkpoint signer set;
 - serves a small search UI that marks each result **Verified** only after the receipt, the entry signatures and the checkpoint signatures all pass;
 - includes a command-line verifier for consistency proofs, receipts, co-signed checkpoints and CC0 daily exports saved as files;
 - tests cover hashing, chain tampering, inclusion proofs for every tree size up to 64, consistency proofs for every pair of sizes up to 64 (including altered roots and rewritten logs), hybrid signatures (one algorithm missing, body changed after signing), tampered receipts, search, never-suppressed categories, the floor, roll-up and suppression logging.
 
-Checkpoint co-signing is implemented in the prototype with test-only keys. Not yet in the prototype: L1 anchors, signed tree heads every 10 minutes, real keys published as Civic Events, reading from the local contracts.
+Checkpoint co-signing is implemented in the prototype with test-only keys. The prototype publishes and revokes test-only keys as `key.publish` and `key.revoke` events and derives key history from the log (§6.1). Not yet in the prototype: L1 anchors, signed tree heads every 10 minutes, real keys, reading from the local contracts.
 
 ## 11. Open questions
 

@@ -6,6 +6,7 @@ import { mockLog } from "./log.js";
 import { Checkpoint } from "./core.js";
 import { publicKeys, KeySet } from "./sig.js";
 import { testSigningKeys } from "./testkeys.js";
+import { deriveKeyHistory } from "./keyhistory.js";
 import { signCheckpoint, SignedCheckpoint } from "./checkpoint.js";
 import { testCheckpointSigners, publicCheckpointSignerSet } from "./checkpointkeys.js";
 import {
@@ -39,7 +40,7 @@ const cp = await signed(await log.checkpoint(started));
 // Test-only keys. The mock log is signed with them; they are not real keys of any body.
 const keySet: KeySet = { testOnly: true, keys: publicKeys(await testSigningKeys()),
   checkpointSigners: publicCheckpointSignerSet(checkpointSigners) };
-const coreModules = new Set(["core.js", "sig.js", "continuity.js", "checkpoint.js"]);
+const coreModules = new Set(["core.js", "sig.js", "continuity.js", "checkpoint.js", "keyhistory.js"]);
 const size = (s: string | null) => (s !== null && /^\d+$/.test(s) ? Number(s) : NaN);
 const types: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".ico": "image/x-icon" };
 
@@ -117,7 +118,12 @@ const server = createServer(async (req, res) => {
     }
     return err(404, "export not found");
   }
-  if (url.pathname === "/keys") return json(keySet);
+  if (url.pathname === "/keys") {
+    // keyHistory is derived from the log on each request. It is a convenience view; a verifier that has the
+    // log derives the history itself and checks the log against a checkpoint.
+    const history = await deriveKeyHistory(log.events);
+    return json({ ...keySet, keys: history.keys.map((k) => ({ alg: k.alg, kid: k.kid, key: k.key })), keyHistory: history });
+  }
   if (url.pathname === "/search") {
     const p = url.searchParams;
     const r = querySearch(log.events, { q: p.get("q"), type: p.get("type"), actor: p.get("actor"), from: p.get("from"), to: p.get("to") });

@@ -5,13 +5,14 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { RecordLog, mockLog } from "../src/log.js";
+import { RecordLog, mockLog, REPLACEMENT_KEY_LABEL } from "../src/log.js";
 import {
   CivicEvent, entryHash, verifyEvent, verifyInclusion, verifySignatures, PRODUCING_BODY_POLICY,
   search,
 } from "../src/core.js";
 import { HybridVerifier, KeySet, makeSigner, publicKeys } from "../src/sig.js";
 import { testSigningKeys } from "../src/testkeys.js";
+
 import { signCheckpoint, verifyCheckpointSignatures } from "../src/checkpoint.js";
 import { testCheckpointSigners, publicCheckpointSignerSet } from "../src/checkpointkeys.js";
 import {
@@ -150,28 +151,28 @@ test("buildCauseChain: multi-hop, root, spontaneous, cycles, and missing referen
   const signers = await testCheckpointSigners();
   const cp = await signCheckpoint(await log.checkpoint("2026-10-12T00:00:00.000Z"), signers);
 
-  // seq 2 (record.suppression) -> seq 1 (idea.aggregate) -> seq 0 (idea.create, root)
+  // seq 2 (idea.aggregate) -> seq 1 (idea.create, root)
   const r2 = await buildCauseChain(log, log.hashes[2], cp);
   assert.equal(r2.ok, true);
   if (r2.ok) {
-    assert.deepEqual(r2.value.chain.map((c) => c.event.seq), [2, 1, 0]);
+    assert.deepEqual(r2.value.chain.map((c) => c.event.seq), [2, 1]);
     assert.equal(r2.value.requestedHash, log.hashes[2]);
-    assert.equal(r2.value.rootHash, log.hashes[0]);
+    assert.equal(r2.value.rootHash, log.hashes[1]);
     for (const item of r2.value.chain) {
       assert.equal(await entryHash(item.event), item.entryHash);
       assert.equal(await verifyEvent(item.event, item.receipt, r2.value.checkpoint), true);
     }
   }
 
-  // seq 4 (official.post, cause: null) -> stops at itself
-  const r4 = await buildCauseChain(log, log.hashes[4], cp);
+  // seq 5 (official.post, cause: null) -> stops at itself
+  const r4 = await buildCauseChain(log, log.hashes[5], cp);
   assert.equal(r4.ok, true);
-  if (r4.ok) assert.deepEqual(r4.value.chain.map((c) => c.event.seq), [4]);
+  if (r4.ok) assert.deepEqual(r4.value.chain.map((c) => c.event.seq), [5]);
 
-  // seq 0 (idea.create, cause has no event) -> stops at itself
-  const r0 = await buildCauseChain(log, log.hashes[0], cp);
+  // seq 1 (idea.create, cause has no event) -> stops at itself
+  const r0 = await buildCauseChain(log, log.hashes[1], cp);
   assert.equal(r0.ok, true);
-  if (r0.ok) assert.deepEqual(r0.value.chain.map((c) => c.event.seq), [0]);
+  if (r0.ok) assert.deepEqual(r0.value.chain.map((c) => c.event.seq), [1]);
 
   // Missing referenced entry
   const missingLog = new RecordLog(makeSigner(await testSigningKeys()));
@@ -231,7 +232,7 @@ test("daily CC0 exports verify offline and detect tampering", async () => {
   const latestCp = await signCp(await log.checkpoint(now));
   const keySet: KeySet = {
     testOnly: true,
-    keys: publicKeys(await testSigningKeys()),
+    keys: [...publicKeys(await testSigningKeys()), ...publicKeys(await testSigningKeys(REPLACEMENT_KEY_LABEL))],
     checkpointSigners: publicCheckpointSignerSet(signers),
   };
 
@@ -379,7 +380,7 @@ test("HTTP server serves /entries, /entries/{hash}, /proofs/inclusion/{hash}, /c
     const causeRes = await get(`/cause/${target.entryHash}`);
     assert.equal(causeRes.status, 200);
     const cause = await causeRes.json() as CauseChainResponse;
-    assert.deepEqual(cause.chain.map((c) => c.event.seq), [2, 1, 0]);
+    assert.deepEqual(cause.chain.map((c) => c.event.seq), [2, 1]);
     assert.equal((await verifyCheckpointSignatures(cause.checkpoint, keys.checkpointSigners!)).ok, true);
     for (const item of cause.chain) {
       assert.equal(await verifyEvent(item.event, item.receipt, cause.checkpoint), true);
@@ -446,28 +447,28 @@ test("querySearch: actor and time filters, inclusive bounds, and invalid input",
   assert.deepEqual(seqs(run({ q: "", type: "", actor: "", from: "", to: "" })), all);
 
   // Each filter alone.
-  assert.deepEqual(seqs(run({ actor: "office:sd-house-12" })), [3, 4, 11]);
-  assert.deepEqual(seqs(run({ actor: "assembly" })), [9]);
+  assert.deepEqual(seqs(run({ actor: "office:sd-house-12" })), [4, 5, 12, 14, 16]);
+  assert.deepEqual(seqs(run({ actor: "assembly" })), [10]);
   assert.deepEqual(seqs(run({ actor: "staffer:sd-house-12/alex-m" })), [], "actor matches actor.id, not actor.via");
   assert.deepEqual(seqs(run({ actor: "OFFICE:SD-HOUSE-12" })), [], "actor match is exact");
-  assert.deepEqual(seqs(run({ from: "2026-10-07" })), [5, 6, 7, 8, 9, 10, 11]);
-  assert.deepEqual(seqs(run({ to: "2026-10-03" })), [0, 1, 2]);
+  assert.deepEqual(seqs(run({ from: "2026-10-07" })), [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+  assert.deepEqual(seqs(run({ to: "2026-10-03" })), [0, 1, 2, 3]);
 
   // All combined, and empty q with filters.
-  assert.deepEqual(seqs(run({ q: "broadband", type: "official.post", actor: "office:sd-house-12", from: "2026-10-05", to: "2026-10-08" })), [4]);
-  assert.deepEqual(seqs(run({ q: "", actor: "republic", from: "2026-10-03", to: "2026-10-07" })), [1, 2, 5, 6, 7, 8]);
+  assert.deepEqual(seqs(run({ q: "broadband", type: "official.post", actor: "office:sd-house-12", from: "2026-10-05", to: "2026-10-08" })), [5]);
+  assert.deepEqual(seqs(run({ q: "", actor: "republic", from: "2026-10-03", to: "2026-10-07" })), [2, 3, 6, 7, 8, 9]);
   assert.deepEqual(seqs(run({ type: "record.suppression", actor: "office:sd-house-12" })), []);
 
   // Inclusive boundaries with timestamps.
-  assert.deepEqual(seqs(run({ from: "2026-10-04T14:00:00Z", to: "2026-10-06T14:00:00Z" })), [3, 4]);
+  assert.deepEqual(seqs(run({ from: "2026-10-04T14:00:00Z", to: "2026-10-06T14:00:00Z" })), [4, 5]);
   assert.deepEqual(seqs(run({ from: "2026-10-04T14:00:00.001Z", to: "2026-10-06T13:59:59.999Z" })), []);
-  assert.deepEqual(seqs(run({ from: "2026-10-04T09:00:00-05:00", to: "2026-10-04T14:00:00+00:00" })), [3]);
+  assert.deepEqual(seqs(run({ from: "2026-10-04T09:00:00-05:00", to: "2026-10-04T14:00:00+00:00" })), [4]);
 
   // Date-only bounds: from starts the UTC day, to covers the whole UTC day.
-  assert.deepEqual(seqs(run({ from: "2026-10-04", to: "2026-10-04" })), [3]);
-  assert.deepEqual(seqs(run({ from: "2026-10-04T14:00:00Z", to: "2026-10-04" })), [3]);
+  assert.deepEqual(seqs(run({ from: "2026-10-04", to: "2026-10-04" })), [4]);
+  assert.deepEqual(seqs(run({ from: "2026-10-04T14:00:00Z", to: "2026-10-04" })), [4]);
   assert.deepEqual(seqs(run({ from: "2026-10-04", to: "2026-10-04T13:59:59Z" })), []);
-  assert.deepEqual(seqs(run({ from: "2026-10-03", to: "2026-10-03" })), [1, 2]);
+  assert.deepEqual(seqs(run({ from: "2026-10-03", to: "2026-10-03" })), [2, 3]);
 
   // No matches.
   assert.deepEqual(seqs(run({ q: "nonexistentterm", actor: "republic" })), []);
@@ -520,15 +521,15 @@ test("HTTP server serves /search with actor, from and to filters", async () => {
     assert.equal(all.length, cp.treeSize);
     assert.deepEqual(seqs(await hits("/search?q=&type=")), seqs(all));
 
-    assert.deepEqual(seqs(await hits("/search?actor=office:sd-house-12")), [3, 4, 11]);
-    assert.deepEqual(seqs(await hits("/search?type=official.post")), [4]);
-    assert.deepEqual(seqs(await hits("/search?from=2026-10-07")), [5, 6, 7, 8, 9, 10, 11]);
-    assert.deepEqual(seqs(await hits("/search?to=2026-10-03")), [0, 1, 2]);
-    assert.deepEqual(seqs(await hits("/search?q=&actor=republic&from=2026-10-03&to=2026-10-07")), [1, 2, 5, 6, 7, 8]);
+    assert.deepEqual(seqs(await hits("/search?actor=office:sd-house-12")), [4, 5, 12, 14, 16]);
+    assert.deepEqual(seqs(await hits("/search?type=official.post")), [5, 14, 16]);
+    assert.deepEqual(seqs(await hits("/search?from=2026-10-07")), [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+    assert.deepEqual(seqs(await hits("/search?to=2026-10-03")), [0, 1, 2, 3]);
+    assert.deepEqual(seqs(await hits("/search?q=&actor=republic&from=2026-10-03&to=2026-10-07")), [2, 3, 6, 7, 8, 9]);
     const combined = await hits("/search?q=broadband&type=official.post&actor=office:sd-house-12&from=2026-10-05&to=2026-10-08");
-    assert.deepEqual(seqs(combined), [4]);
-    assert.deepEqual(seqs(await hits("/search?from=2026-10-04T14:00:00Z&to=2026-10-06T14:00:00Z")), [3, 4]);
-    assert.deepEqual(seqs(await hits("/search?from=2026-10-04&to=2026-10-04")), [3]);
+    assert.deepEqual(seqs(combined), [5]);
+    assert.deepEqual(seqs(await hits("/search?from=2026-10-04T14:00:00Z&to=2026-10-06T14:00:00Z")), [4, 5]);
+    assert.deepEqual(seqs(await hits("/search?from=2026-10-04&to=2026-10-04")), [4]);
     assert.deepEqual(await hits("/search?actor=nobody"), []);
     assert.deepEqual(await hits("/search?q=nonexistentterm&from=2026-10-01"), []);
 

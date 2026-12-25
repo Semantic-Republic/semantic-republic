@@ -11,10 +11,14 @@ input,select,button{font-size:1rem;padding:.4rem}
 #continuity{font-size:.9rem;margin:.3rem 0}
 #continuity.warn{color:#a40e26;font-weight:600}
 #forget{font-size:.8rem;padding:.2rem .5rem}
+#keyhistory{font-size:.85rem;margin:.5rem 0}
+#keyhistory table{border-collapse:collapse;margin-top:.3rem}
+#keyhistory th,#keyhistory td{border:1px solid #d0d7de;padding:.2rem .5rem;text-align:left}
+#keyhistory.warn{color:#a40e26;font-weight:600}
 </style></head>
 <body>
 <h1>Open Record Explorer</h1>
-<p class="meta">Every result is verified in your browser: its inclusion receipt against the published checkpoint, its ML-DSA-65 and Ed25519 signatures against the published keys, and the checkpoint's co-signatures against the published checkpoint signers. Nothing is taken on trust.</p>
+<p class="meta">Every result is verified in your browser: its inclusion receipt against the published checkpoint, its ML-DSA-65 and Ed25519 signatures against the signing key history it derives itself from the log, and the checkpoint's co-signatures against the published checkpoint signers. Nothing is taken on trust.</p>
 <form id="f"><input id="q" placeholder="Search the record…" size="40">
 <select id="t"><option value="">All types</option><option>idea.create</option><option>idea.aggregate</option>
 <option>official.champion</option><option>official.post</option><option>official.reply</option>
@@ -27,7 +31,9 @@ input,select,button{font-size:1rem;padding:.4rem}
 <p id="cpsig" class="meta"></p>
 <p id="continuity" role="status" aria-live="polite"></p>
 <p><button type="button" id="forget">Forget saved checkpoint</button></p>
-<p id="keys" class="meta"></p><div id="out"></div>
+<p id="keys" class="meta"></p>
+<details id="keyhistory"><summary>Signing key history</summary><div id="keyhistorybody" class="meta">Loading…</div></details>
+<div id="out"></div>
 <script type="importmap">
 { "imports": {
   "@noble/post-quantum/": "/vendor/@noble/post-quantum/",
@@ -37,9 +43,9 @@ input,select,button{font-size:1rem;padding:.4rem}
 </script>
 <script type="module">
 import { verifyEvent, verifySignatures, PRODUCING_BODY_POLICY } from "./core.js";
-import { HybridVerifier } from "./sig.js";
 import { checkContinuity, forgetSaved, openStore, MESSAGES } from "./continuity.js";
 import { verifyCheckpointSignatures, describeCheckpointVerification } from "./checkpoint.js";
+import { deriveKeyHistory, checkEntryKeys, logMatchesCheckpoint, declaredHashes } from "./keyhistory.js";
 
 const status = document.getElementById("continuity");
 function showContinuity(message, warning) {
@@ -91,16 +97,34 @@ document.getElementById("forget").onclick = () => {
 if (cp) document.getElementById("cp").textContent = `Checkpoint: ${cp.treeSize} entries, root ${cp.root.slice(0,16)}…`;
 else document.getElementById("cp").textContent = "Checkpoint: could not be loaded.";
 
-let verifier = null;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+// Signing key history: the browser loads the log from seq 0, checks that it is the log committed to by the
+// latest checkpoint, and derives the key history itself. It does not use the key list or the key history
+// served at /keys for the Verified badge.
+let history = null;
+const keysLine = document.getElementById("keys");
+const historyBox = document.getElementById("keyhistory");
+const historyBody = document.getElementById("keyhistorybody");
 try {
-  if (!keySet) throw new Error("no keys");
-  verifier = new HybridVerifier(keySet.keys);
-  document.getElementById("keys").textContent = `Signing keys: ${keySet.keys.map((k) => `${k.alg} ${k.kid.slice(0,12)}…`).join(", ")}${keySet.testOnly ? " (test-only keys, not real)" : ""}`;
-} catch {
-  document.getElementById("keys").textContent = "Signing keys: could not be loaded.";
+  if (!cp) throw new Error("no checkpoint");
+  const page = await getJson("/entries");
+  const m = await logMatchesCheckpoint(page.entries.map((x) => x.event), cp, declaredHashes(page));
+  if (!m.ok) throw new Error(m.reason);
+  const h = await deriveKeyHistory(page.entries.map((x) => x.event));
+  if (!h.bootstrapped) throw new Error("the log has no accepted key.publish bootstrap");
+  history = h;
+  keysLine.textContent = `Signing key history: derived in your browser from ${h.treeSize} log entries that match the checkpoint; ${h.keys.length} keys published, ${h.keys.filter((k) => k.revokedSeq !== null).length} revoked${keySet && keySet.testOnly ? " (test-only keys, not real)" : ""}.`;
+  const rows = h.keys.map((k) => `<tr><td>${esc(k.alg)}</td><td><code>${esc(k.kid)}</code></td><td>${k.publishedSeq}${k.publishedSeq === 0 ? " (bootstrap)" : ""}</td><td>${k.revokedSeq === null ? "not revoked" : k.revokedSeq}</td></tr>`).join("");
+  const rejected = h.rejected.length ? `<p>Rejected key events: ${h.rejected.map((r) => `seq ${r.seq} (${esc(r.type)}): ${esc(r.reason)}`).join("; ")}</p>` : "";
+  historyBody.innerHTML = `<p>Key administrator: <code>${esc(h.administrator)}</code>. A key can sign an entry only after the seq that published it, and only before the seq that revoked it.</p>`
+    + `<table><thead><tr><th>Algorithm</th><th>Key id</th><th>Published at seq</th><th>Revoked at seq</th></tr></thead><tbody>${rows}</tbody></table>${rejected}`;
+} catch (err) {
+  keysLine.textContent = `Signing key history: could not be derived from the log (${err && err.message ? err.message : "unavailable"}). Results are shown as not verified.`;
+  historyBox.classList.add("warn");
+  historyBody.textContent = "Key history is unavailable.";
 }
 
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 async function run() {
   const val = (id) => document.getElementById(id).value;
   const q = val("q"), t = val("t");
@@ -117,9 +141,9 @@ async function run() {
   out.innerHTML = hits.length ? "" : "<p>No results.</p>";
   for (const { event: e, receipt: r } of hits) {
     const receiptOk = cp ? await verifyEvent(e, r, cp) : false;
-    const sigOk = verifier ? await verifySignatures(e, verifier, PRODUCING_BODY_POLICY) : false;
+    const sigOk = history ? (await checkEntryKeys(e, history, PRODUCING_BODY_POLICY)).ok : false;
     const ok = receiptOk && sigOk && cpSigOk;
-    const detail = `receipt ${receiptOk ? "ok" : "failed"}, signatures ${sigOk ? "ok" : "failed"}, checkpoint signatures ${cpSigOk ? "ok" : "failed"}`;
+    const detail = `receipt ${receiptOk ? "ok" : "failed"}, signatures and key history ${sigOk ? "ok" : "failed"}, checkpoint signatures ${cpSigOk ? "ok" : "failed"}`;
     const who = e.actor.via ? `${e.actor.id} (by named staffer ${e.actor.via})` : `${e.actor.id}${e.actor.kind === "office" ? " (personally)" : ""}`;
     const cause = e.cause ? `Cause: rule ${e.cause.rule}, ${e.cause.charter}${e.cause.event ? `, event ${e.cause.event.slice(0,12)}…` : ""}` : "Cause: none (spontaneous)";
     const d = document.createElement("div"); d.className = "card";

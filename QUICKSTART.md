@@ -48,7 +48,7 @@ Requires Node.js 20.19 or later.
 ```bash
 cd apps/record-explorer
 npm ci
-npm test      # 75 unit tests
+npm test      # 87 unit tests
 npm start     # http://localhost:8787 — mock Open Record
 ```
 
@@ -59,7 +59,8 @@ This prototype builds a hash-chained mock log of signed Civic Events and an RFC 
 - **Signatures.** Every mock event is signed with both ML-DSA-65 and Ed25519. The keys are deterministic, test-only keys derived from a seed published in the source; they are not real keys. The public halves are served at `GET /keys`.
 - **Inclusion receipts.** Search results come with RFC 9162 inclusion receipts.
 - **Consistency proofs.** RFC 9162 consistency proofs show that an earlier tree is a prefix of a later one, and a verifier checks them.
-- **Browser check.** The browser checks every receipt and every required signature locally. It also checks the checkpoint's co-signatures. It shows a **Verified** badge only when the receipt, the entry signatures and the checkpoint signatures all check out.
+- **Signing key history.** The mock log records `key.publish` and `key.revoke` events with test-only keys. The entry at `seq` 0 is a bootstrap `key.publish`, and its `actor.id` is the only actor that may publish or revoke keys later. A key counts for an entry only if it was published at an earlier `seq` and not revoked at or before that `seq`. `GET /keys` also returns the key history derived from the log as `keyHistory`, and the page has a **Signing key history** view.
+- **Browser check.** The browser checks every receipt and every required signature locally, using the key history it derives itself from the log rather than the key list at `/keys`. It also checks the checkpoint's co-signatures. It shows a **Verified** badge only when the receipt, the entry signatures and the checkpoint signatures all check out.
 - **Checkpoint continuity in the browser.** The browser saves the latest checkpoint (tree size, root and time) in its own local storage. On a later visit it compares the latest checkpoint with the saved one. If the log has grown, it fetches a consistency proof and verifies it locally. It reports a first visit, an unchanged checkpoint, a checkpoint consistent with the last visit, or a warning that the record does not extend the earlier checkpoint or that the checkpoint is smaller or different. A failed check leaves the saved checkpoint unchanged. **Forget saved checkpoint** clears the saved value. A checkpoint is saved for comparison on the next visit only after its signatures verify.
 - **Checkpoint co-signing.** Each checkpoint is co-signed by 5 test-only checkpoint signers, and 3 of them are required. Each signer signs with ML-DSA-65, Ed25519 and SLH-DSA-SHA2-128s over a domain-separated encoding of the checkpoint's tree size, root and time. A signer counts only when all three of its signatures verify with its own keys, and it counts once. The signed checkpoints are served at `GET /checkpoints/latest` and `GET /checkpoints/{size}` with a `sigs` field, and the public checkpoint signer set is served at `GET /keys` as `checkpointSigners`, marked test-only.
 
@@ -75,7 +76,7 @@ Prototype API endpoints:
 | `GET /search?q=&type=&actor=&from=&to=` | matching events, each with an inclusion receipt; filters combine with AND, `actor` matches `actor.id`, and `from` and `to` are an inclusive time range |
 | `GET /cause/{hash}` | cause chain back to the first rule-driven root, with entry hashes, signatures, and inclusion receipts |
 | `GET /exports/` | CC0 daily export index, with per-day JSON Lines (`/exports/{date}.jsonl`) and co-signed checkpoints (`/exports/{date}.checkpoint.json`) |
-| `GET /keys` | public keys for signature checks, and the checkpoint signer set (test-only) |
+| `GET /keys` | every published entry signing key, including revoked ones, the checkpoint signer set (test-only), and the key history derived from the log as `keyHistory` |
 
 ### Check the log from the command line
 
@@ -96,7 +97,14 @@ node dist/src/verify-files.js checkpoint new.json keys.json
 curl -s localhost:8787/exports/2026-10-03.jsonl > day.jsonl
 curl -s localhost:8787/exports/2026-10-03.checkpoint.json > day.checkpoint.json
 node dist/src/verify-files.js export day.jsonl day.checkpoint.json --keys keys.json
+
+curl -s localhost:8787/entries > entries.json
+node dist/src/verify-files.js log entries.json new.json
+node dist/src/verify-files.js inclusion item.json new.json --log entries.json
+node dist/src/verify-files.js export day.jsonl day.checkpoint.json --keys keys.json --log entries.json
 ```
+
+With `--log`, the verifier checks that the saved log matches the checkpoint and checks entry signatures against the key history it derives from that log. With `--keys` only, it checks entry signatures against the fixed key list in the file, which does not show whether a key was published or revoked at that `seq`.
 
 The exit code is 0 when every check passes and 1 when one fails.
 
@@ -104,7 +112,7 @@ The exit code is 0 when every check passes and 1 when one fails.
 
 - Checkpoint anchors on a public chain.
 - Signed tree heads every 10 minutes.
-- Real signing keys and key history.
+- Real signing keys.
 - Reading events from the local contracts.
 
 Checkpoint co-signing uses test-only keys. The continuity check compares the latest checkpoint against what the same browser saw before; it does not prove anything to anyone else, because a reader who clears storage, or uses another browser, starts fresh.

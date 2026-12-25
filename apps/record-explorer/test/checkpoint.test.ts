@@ -238,7 +238,7 @@ test("explorer serves co-signed checkpoints and the checkpoint signer set", asyn
     const get = async (p: string) => fetch(base + p);
     const keys = await (await get("/keys")).json() as { testOnly: boolean; keys: { alg: string }[]; checkpointSigners: typeof set };
     assert.equal(keys.testOnly, true);
-    assert.deepEqual(keys.keys.map((k) => k.alg), ["ml-dsa-65", "ed25519"]);
+    assert.deepEqual(keys.keys.map((k) => k.alg), ["ml-dsa-65", "ed25519", "ml-dsa-65", "ed25519"]);
     assert.equal(keys.checkpointSigners.testOnly, true);
     assert.equal(keys.checkpointSigners.threshold, 3);
     assert.equal(keys.checkpointSigners.signers.length, 5);

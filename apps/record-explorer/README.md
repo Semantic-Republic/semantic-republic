@@ -14,8 +14,24 @@ A minimal explorer for the Open Record (Article V of `docs/FOUNDING-CHARTER.md`,
   signature cannot double as an entry signature. A signer counts only when all three of its signatures
   verify with that signer's own keys, and each signer counts once. Unknown signers, and signatures whose
   `alg` or `kid` does not match the signer's key, do not count.
+- The mock log records its signing key history as Civic Events (`src/keyhistory.ts`, specification §6.1). The
+  entry at `seq` 0 is a bootstrap `key.publish` of the first test-only key set, signed by the keys it
+  publishes; its `actor.id` (`republic`) becomes the key administrator. Later, the administrator publishes a
+  replacement test-only key set and then revokes the first key set. All of these keys are derived from the
+  published seed and are not real.
+- A key counts for an entry only if it was published at an earlier `seq` and was not revoked at or before the
+  entry's `seq`. Entries signed before a revocation stay valid; entries signed at or after it with the revoked
+  key are rejected. After the bootstrap, only the key administrator may publish or revoke. Unauthorized,
+  duplicate, malformed and unknown-key events, and any attempt to publish a revoked key again, are rejected
+  and change nothing. When the mock log is built, its append check applies the same rule and refuses to
+  append an entry that fails it.
+- The browser loads the log from `seq` 0, checks that it is the log committed to by the latest checkpoint
+  (hash chain, tree size and Merkle root), and derives the key history itself. It does not use the key list
+  or the key history served at `/keys` for the **Verified** badge. The page has a **Signing key history**
+  view listing each key's algorithm, key id, the `seq` that published it and the `seq` that revoked it.
 - The browser checks every receipt and every required signature locally, and checks the latest checkpoint's
-  co-signatures against the published checkpoint signers. It shows a **Verified** badge only when all three
+  co-signatures against the published checkpoint signers. Entry signatures are checked against the key history
+  derived from the log. It shows a **Verified** badge only when all three
   check out, and shows how many checkpoint signers verified, for example "Checkpoint signatures: 5 of 5
   signers verified (3 required, test-only keys)." If the checkpoint signatures fail, every result is shown
   as not verified.
@@ -57,7 +73,7 @@ API (`docs/spec/open-record.md` §7):
 | `GET /search?q=&type=&actor=&from=&to=` | matching events, each with an Inclusion Receipt. Filters combine with AND. `actor` matches `actor.id` exactly. `from` and `to` are an inclusive time range over the event time (UTC dates or timestamps with a time zone; a date-only `to` covers that whole day). Invalid or reversed time bounds return 400 |
 | `GET /cause/{hash}` | cause chain from the requested entry back to the first rule-driven root (or a `cause: null` entry), with entry hashes, signatures, and Inclusion Receipts |
 | `GET /exports/` | CC0 bulk export index listing one export per UTC day present in the log, with `/exports/{date}.jsonl` and `/exports/{date}.checkpoint.json` |
-| `GET /keys` | public keys for signature checks, and the checkpoint signer set as `checkpointSigners` (test-only) |
+| `GET /keys` | every published entry signing key, including revoked ones, the checkpoint signer set as `checkpointSigners` (test-only), and the key history derived from the log as `keyHistory` |
 
 ## Checking the log without the web page
 
@@ -78,12 +94,35 @@ node dist/src/verify-files.js checkpoint new.json keys.json
 curl -s localhost:8787/exports/2026-10-03.jsonl > day.jsonl
 curl -s localhost:8787/exports/2026-10-03.checkpoint.json > day.checkpoint.json
 node dist/src/verify-files.js export day.jsonl day.checkpoint.json --keys keys.json
+
+curl -s localhost:8787/entries > entries.json
+node dist/src/verify-files.js log entries.json new.json
+node dist/src/verify-files.js inclusion item.json new.json --log entries.json
+node dist/src/verify-files.js export day.jsonl day.checkpoint.json --keys keys.json --log entries.json
 ```
 
 The exit code is 0 when every check passes and 1 when one fails.
 
+### What each check establishes
+
+- **Browser.** It checks that the log it loaded is the log committed to by the latest checkpoint, derives the
+  key history from that log, and marks a result **Verified** only when the receipt, the entry signatures
+  under the keys valid at that entry's `seq`, and the checkpoint signatures all pass. It relies on the
+  checkpoint signer set served at `/keys`, and it cannot by itself detect a split view shown to different
+  readers.
+- **`verify-files log`, and `inclusion` or `export` with `--log`.** `entries.json` is a saved `GET /entries`
+  response from `seq` 0. The verifier checks that it matches the checkpoint, derives the key history from it,
+  and applies the key history rule. With `--log`, the key list in a `--keys` file is not used for entry
+  signatures; `--keys` still supplies the checkpoint signer set for `export`. These checks show that the
+  entries are consistent with the checkpoint given. They do not show that the checkpoint is the one others
+  see, and checkpoint signatures are checked only when a `--keys` file is given.
+- **`inclusion` or `export` with `--keys` only.** Entry signatures are checked against the fixed key list in
+  the file. This shows that each entry was signed by a key in that list. It does not show whether that key
+  was published before the entry or revoked by then, so an entry signed with a revoked key can still pass.
+  These commands keep working as before.
+
 Checkpoint co-signing uses test-only keys. The continuity check compares the latest checkpoint against what the same browser
 saw on an earlier visit. It cannot detect a split view shown to different readers.
 
-Not yet included: anchors on a public chain, signed tree heads every 10 minutes, real keys published as Civic Events,
+Not yet included: anchors on a public chain, signed tree heads every 10 minutes, real signing keys,
 reading from the local contracts.
