@@ -374,7 +374,8 @@ contract InvariantPartialTest is Test {
         assertTrue(w != d1 && w != d2, "event carries a DUN");
     }
 
-    /// Invariant 6, part: no implemented contract has a function that lists members or enrollments.
+    /// Invariant 6, part: five implemented contracts answer none of six common calls that would list members
+    /// or enrollments. A listing function with another name would not be caught here.
     /// The district group exposes only its root, size and group id.
     function test_Invariant06_partial_noFunctionListsMembers() public view {
         string[6] memory names = [
