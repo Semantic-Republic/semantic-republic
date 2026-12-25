@@ -5,8 +5,8 @@ import {Roles} from "./Roles.sol";
 
 /// @title UniquenessSet
 /// @notice Document Uniqueness Nullifiers (DUNs) of enrolled persons (F-R.7(b); spec §4.2; Invariant 2).
-/// @dev A DUN is a threshold-PRF output; it is never joined to any other record. Only the enrollment gate
-///      may consume one. Re-binding (F-R.10) will use a separate, Attester-authorized path (M4).
+/// @dev A DUN is a threshold-PRF output, not a name. It is public at enrollment (spec §4.2). Only the
+///      enrollment gate may consume one. Re-binding (F-R.10) will use a separate, Attester-authorized path (M4).
 contract UniquenessSet is Roles {
     address public enrollmentGate;
     mapping(bytes32 => bool) public used;

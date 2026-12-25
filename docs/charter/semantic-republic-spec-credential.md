@@ -75,7 +75,7 @@
 ### 4.2 `UniquenessSet`
 - **Stores:** Document Uniqueness Nullifiers (DUNs, computed by threshold OPRF across at least 3 AANs, any 2 of them; F-R.7(b)) as a mapping `bytes32 → bool`.
 - **On enrollment:** the proof outputs the DUN. The contract rejects any DUN already present, unless the call is a **re-binding** (§5.3).
-- **Never stored:** the DUN is a pseudorandom value and is never joined to any other on-chain record, except through its use in this check.
+- **Public at enrollment:** the DUN, the identity commitment, the district and the issuance month. None of these is a name or a document number. §12 covers the risk of threshold nodes colluding.
 
 ### 4.3 `EnrollmentGate`
 - **Input:** a Groth16 or PLONK proof from the **Enrollment Circuit** (§7.1).
@@ -296,7 +296,7 @@ The **Conformance Suite** (EA.5.2) is in the repository and runs in CI on every 
 |---|---|---|---|
 | Sybil enrollment | Same person, second Attester or second device | DUN threshold OPRF; liveness binding; Device Binding (F-R.10(d)); Ephemeral Enrollment Signals (F-R.5(j)); Random Re-verification (F-R.11B); Attester liability (F-R.17(f)); Attester audits | Persons holding genuine documents with divergent birth attributes (F-R.7(c)); real-person recruitment |
 | Attester fraud or collusion | Fake ECs | Bonded Attesters; key tree with suspension; rate caps; Integrity Panel; F-R.17 | A colluding Attester before detection; re-attestation by key epoch limits the blast radius |
-| OPRF collusion | 2 of 3 AAN nodes collude to compute DUNs | Independent operators; HSMs; audits; key rotation | DUN reversal for targeted persons; move to a higher threshold (**3-of-5**) at scale |
+| OPRF collusion | 2 of 3 AAN nodes collude to compute DUNs | Independent operators; HSMs; audits; key rotation | DUN reversal for targeted persons, including their enrollment record; move to a higher threshold (**3-of-5**) at scale |
 | Credential sale or coercion | Identity secret sold or extracted | Passkey-in-proof; MACI-type re-keying; Tier 3 liveness | Determined device extraction |
 | Deanonymization | Timing and graph analysis of inserts, heartbeats, relayer IPs | Weekly batches; per-level identities; relayers; small-district enclosure; red-team (Inv. 7) | Network-level adversaries; mitigated by mixnet or Tor support |
 | Oracle abuse | False death matches to disenfranchise | 2-of-3 from different source classes; 30-day rebuttal; jury appeal | Short-term pausing of targeted persons |
