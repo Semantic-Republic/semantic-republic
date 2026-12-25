@@ -317,14 +317,19 @@ test("saved log files are matched to the checkpoint", async () => {
 });
 
 async function withServer(fn: (base: string) => Promise<void>): Promise<void> {
-  const port = 18000 + Math.floor(Math.random() * 10000);
-  const child = spawn(process.execPath, [join(here, "..", "src", "server.js")], { env: { ...process.env, PORT: String(port) } });
-  const base = `http://127.0.0.1:${port}`;
+  // PORT=0 lets the system pick a free port. The server prints its address once it is listening.
+  const child = spawn(process.execPath, [join(here, "..", "src", "server.js")], { env: { ...process.env, PORT: "0" } });
   try {
-    for (let i = 0; i < 100; i++) {
-      try { if ((await fetch(base + "/keys")).ok) break; } catch { /* not up yet */ }
-      await new Promise((r) => setTimeout(r, 100));
-    }
+    const base = await new Promise<string>((resolve, reject) => {
+      let out = "";
+      child.stdout.on("data", (d: Buffer) => {
+        out += d.toString();
+        const m = out.match(/http:\/\/localhost:\d+/);
+        if (m) resolve(m[0]);
+      });
+      child.on("error", reject);
+      child.on("exit", (code) => reject(new Error(`server exited with ${code}`)));
+    });
     await fn(base);
   } finally {
     child.kill();
