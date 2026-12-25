@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: UNLICENSED
+// SPDX-License-Identifier: Apache-2.0
 pragma solidity 0.8.30;
 
 /// @notice Verifier for the Enrollment Circuit (spec §7.1). Public signals bind the active Attester-key root,
