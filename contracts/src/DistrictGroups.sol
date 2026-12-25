@@ -19,6 +19,11 @@ contract DistrictGroups is Roles {
     /// @notice districtId => Semaphore group id of the Enrolled group (0 = none; ids are offset by 1).
     mapping(bytes32 => uint256) private _enrolledGroupPlusOne;
 
+    /// @notice True if a district whose ID maps to this field value (districtId >> 8) exists.
+    /// @dev Enrollment proofs carry only districtId >> 8, so two districts with the same field value
+    ///      would accept each other's proofs.
+    mapping(uint256 => bool) public districtFieldUsed;
+
     event DistrictCreated(bytes32 indexed districtId, uint256 groupId);
     event RolesUpdated(address enrollmentGate, address revoker);
     event BatchInserted(bytes32 indexed districtId, uint256 count, uint256 newRoot);
@@ -29,6 +34,8 @@ contract DistrictGroups is Roles {
     error DistrictExists();
     error UnknownDistrict();
     error EmptyBatch();
+    error ZeroDistrictField();
+    error DistrictFieldInUse();
 
     constructor(address governance_, ISemaphore semaphore_) Roles(governance_) {
         if (address(semaphore_) == address(0)) revert ZeroAddress();
@@ -44,6 +51,10 @@ contract DistrictGroups is Roles {
 
     function createDistrict(bytes32 districtId) external onlyGovernance returns (uint256 groupId) {
         if (_enrolledGroupPlusOne[districtId] != 0) revert DistrictExists();
+        uint256 field = uint256(districtId) >> 8;
+        if (field == 0) revert ZeroDistrictField();
+        if (districtFieldUsed[field]) revert DistrictFieldInUse();
+        districtFieldUsed[field] = true;
         groupId = semaphore.createGroup(address(this));
         _enrolledGroupPlusOne[districtId] = groupId + 1;
         emit DistrictCreated(districtId, groupId);
