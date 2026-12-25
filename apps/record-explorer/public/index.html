@@ -19,6 +19,9 @@ input,select,button{font-size:1rem;padding:.4rem}
 <select id="t"><option value="">All types</option><option>idea.create</option><option>idea.aggregate</option>
 <option>official.champion</option><option>official.post</option><option>official.reply</option>
 <option>signal.tally</option><option>assembly.vote.result</option><option>pause.invoke</option><option>record.suppression</option></select>
+<label>Actor <input id="actor" placeholder="actor id" size="20"></label>
+<label>From <input id="from" placeholder="YYYY-MM-DD" size="12"></label>
+<label>To <input id="to" placeholder="YYYY-MM-DD" size="12"></label>
 <button>Search</button></form>
 <p id="cp" class="meta"></p>
 <p id="cpsig" class="meta"></p>
@@ -99,11 +102,18 @@ try {
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 async function run() {
-  const q = document.getElementById("q").value, t = document.getElementById("t").value;
+  const val = (id) => document.getElementById(id).value;
+  const q = val("q"), t = val("t");
   const out = document.getElementById("out");
   let hits;
-  try { hits = await getJson(`/search?q=${encodeURIComponent(q)}&type=${encodeURIComponent(t)}`); }
-  catch { out.innerHTML = "<p>Search results could not be loaded.</p>"; return; }
+  const params = new URLSearchParams({ q, type: t });
+  for (const id of ["actor", "from", "to"]) if (val(id)) params.set(id, val(id));
+  try {
+    const res = await fetch(`/search?${params}`);
+    if (res.status === 400) { out.innerHTML = `<p>${esc((await res.json()).error)}</p>`; return; }
+    if (!res.ok) throw new Error(`search returned ${res.status}`);
+    hits = await res.json();
+  } catch { out.innerHTML = "<p>Search results could not be loaded.</p>"; return; }
   out.innerHTML = hits.length ? "" : "<p>No results.</p>";
   for (const { event: e, receipt: r } of hits) {
     const receiptOk = cp ? await verifyEvent(e, r, cp) : false;

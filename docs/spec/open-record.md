@@ -110,6 +110,8 @@ Public, unauthenticated, read-only HTTP/JSON (OpenAPI document published with th
 | `GET /cause/{hash}` | the cause chain back to the first rule-driven root |
 | `GET /exports/` | CC0 bulk exports (JSON Lines + checkpoint), one file per day |
 
+`GET /search` combines `q`, `type`, `actor`, `from` and `to` with AND. Any parameter may be omitted or empty, which applies no filter for it, and `q` may be empty. `q` matches full text and `type` matches the event type exactly. `actor` matches `actor.id` exactly (§8). `from` and `to` bound the event `time`, and both bounds are inclusive. Each accepts a UTC date (`YYYY-MM-DD`) or an ISO 8601 timestamp with a time zone (`Z` or an offset). A date-only `from` starts at 00:00:00 UTC on that day, and a date-only `to` covers that whole UTC day, through 23:59:59.999. A timestamp is compared as the instant it names. An invalid date or timestamp, or a range whose `from` is later than its `to`, returns 400 with a JSON `error` message. On `GET /search`, `from` and `to` are a time range; on `GET /entries`, they are an inclusive sequence range.
+
 Rate limits are per-IP and equal for all (OR.4.4). Servers keep no query logs beyond abuse protection (OR.8.2).
 
 ## 8. Search index and small-cell suppression

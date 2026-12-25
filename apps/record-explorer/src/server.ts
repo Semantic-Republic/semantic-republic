@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join, normalize } from "node:path";
 import { mockLog } from "./log.js";
-import { search, Checkpoint } from "./core.js";
+import { Checkpoint } from "./core.js";
 import { publicKeys, KeySet } from "./sig.js";
 import { testSigningKeys } from "./testkeys.js";
 import { signCheckpoint, SignedCheckpoint } from "./checkpoint.js";
@@ -17,6 +17,7 @@ import {
   buildExportIndex,
   buildDailyExportJsonl,
   buildDailyExportCheckpoint,
+  querySearch,
 } from "./query.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -118,7 +119,10 @@ const server = createServer(async (req, res) => {
   }
   if (url.pathname === "/keys") return json(keySet);
   if (url.pathname === "/search") {
-    const hits = search(log.events, url.searchParams.get("q") ?? "", url.searchParams.get("type") || undefined);
+    const p = url.searchParams;
+    const r = querySearch(log.events, { q: p.get("q"), type: p.get("type"), actor: p.get("actor"), from: p.get("from"), to: p.get("to") });
+    if (!r.ok) return bad(r.error);
+    const hits = r.value;
     return json(await Promise.all(hits.map(async (e) => ({ event: e, receipt: await log.receipt(e.seq, cp.treeSize) }))));
   }
   try {

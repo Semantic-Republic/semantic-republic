@@ -72,7 +72,7 @@ Prototype API endpoints:
 | `GET /entries/{hash}` | one entry by entry hash, with its signatures |
 | `GET /proofs/inclusion/{hash}?treeSize=` | inclusion receipt and co-signed checkpoint for `treeSize` (defaults to latest) |
 | `GET /proofs/consistency?from=&to=` | consistency proof between two tree sizes |
-| `GET /search?q=&type=` | matching events, each with an inclusion receipt |
+| `GET /search?q=&type=&actor=&from=&to=` | matching events, each with an inclusion receipt; filters combine with AND, `actor` matches `actor.id`, and `from` and `to` are an inclusive time range |
 | `GET /cause/{hash}` | cause chain back to the first rule-driven root, with entry hashes, signatures, and inclusion receipts |
 | `GET /exports/` | CC0 daily export index, with per-day JSON Lines (`/exports/{date}.jsonl`) and co-signed checkpoints (`/exports/{date}.checkpoint.json`) |
 | `GET /keys` | public keys for signature checks, and the checkpoint signer set (test-only) |

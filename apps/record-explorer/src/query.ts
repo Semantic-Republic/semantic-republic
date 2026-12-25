@@ -1,7 +1,7 @@
 // Query, cause-chain, and CC0 daily export helpers for the Open Record API (docs/spec/open-record.md §7).
 import {
   CivicEvent, Checkpoint, Receipt, Hex, ZERO,
-  entryHash, verifyEvent, verifySignatures, PRODUCING_BODY_POLICY,
+  entryHash, verifyEvent, verifySignatures, PRODUCING_BODY_POLICY, search,
 } from "./core.js";
 import { RecordLog } from "./log.js";
 import { HybridVerifier, KeySet } from "./sig.js";
@@ -364,4 +364,70 @@ export async function verifyExportLines(
   }
 
   return { ok: errors.length === 0, count: rawLines.length, checkpointVerified, signaturesVerified, errors };
+}
+
+const TIMESTAMP_RE = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/;
+const DAY_MS = 86_400_000;
+
+/**
+ * Parse a /search time bound. A UTC date (YYYY-MM-DD) starts that day for `from` and ends it for `to`; a timestamp must carry
+ * a time zone (Z or an offset). Returns the inclusive bound in milliseconds, or null if invalid.
+ */
+function parseSearchTime(value: string, bound: "from" | "to"): number | null {
+  if (isValidUtcDate(value)) {
+    const start = Date.parse(value + "T00:00:00Z");
+    return bound === "to" ? start + DAY_MS - 1 : start;
+  }
+  const m = TIMESTAMP_RE.exec(value);
+  if (!m || !isValidUtcDate(m[1])) return null;
+  if (Number(m[2]) > 23 || Number(m[3]) > 59 || Number(m[4]) > 59) return null;
+  if (m[5] !== "Z" && (Number(m[5].slice(1, 3)) > 23 || Number(m[5].slice(4, 6)) > 59)) return null;
+  const ms = Date.parse(value);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+export interface SearchQuery {
+  q: string | null;
+  type: string | null;
+  actor: string | null;
+  from: string | null;
+  to: string | null;
+}
+
+/**
+ * Search events by full text (q) and the type, actor and time filters, combined with AND.
+ * `actor` matches `actor.id` exactly. `from` and `to` bound the event `time`, inclusive.
+ * An empty or missing parameter applies no filter. Invalid or reversed time bounds are rejected.
+ */
+export function querySearch(
+  events: CivicEvent[],
+  params: SearchQuery,
+): QueryResult<CivicEvent[], "invalid_time" | "invalid_range"> {
+  let fromMs = -Infinity;
+  let toMs = Infinity;
+  if (params.from) {
+    const v = parseSearchTime(params.from, "from");
+    if (v === null) {
+      return { ok: false, code: "invalid_time", error: "invalid from; expected a UTC date (YYYY-MM-DD) or an ISO 8601 timestamp with a time zone" };
+    }
+    fromMs = v;
+  }
+  if (params.to) {
+    const v = parseSearchTime(params.to, "to");
+    if (v === null) {
+      return { ok: false, code: "invalid_time", error: "invalid to; expected a UTC date (YYYY-MM-DD) or an ISO 8601 timestamp with a time zone" };
+    }
+    toMs = v;
+  }
+  if (fromMs > toMs) {
+    return { ok: false, code: "invalid_range", error: "need from <= to" };
+  }
+  const actor = params.actor || undefined;
+  const hits = search(events, params.q ?? "", params.type || undefined).filter((e) => {
+    if (actor !== undefined && e.actor.id !== actor) return false;
+    if (fromMs === -Infinity && toMs === Infinity) return true;
+    const t = Date.parse(e.time);
+    return t >= fromMs && t <= toMs;
+  });
+  return { ok: true, value: hits };
 }

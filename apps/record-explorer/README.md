@@ -54,7 +54,7 @@ API (`docs/spec/open-record.md` §7):
 | `GET /entries/{hash}` | one entry by 64-character lowercase hex entry hash, with its signatures |
 | `GET /proofs/inclusion/{hash}?treeSize=` | Inclusion Receipt and co-signed checkpoint for `treeSize` (defaults to latest) |
 | `GET /proofs/consistency?from=&to=` | consistency proof between two tree sizes |
-| `GET /search?q=&type=` | matching events, each with an Inclusion Receipt |
+| `GET /search?q=&type=&actor=&from=&to=` | matching events, each with an Inclusion Receipt. Filters combine with AND. `actor` matches `actor.id` exactly. `from` and `to` are an inclusive time range over the event time (UTC dates or timestamps with a time zone; a date-only `to` covers that whole day). Invalid or reversed time bounds return 400 |
 | `GET /cause/{hash}` | cause chain from the requested entry back to the first rule-driven root (or a `cause: null` entry), with entry hashes, signatures, and Inclusion Receipts |
 | `GET /exports/` | CC0 bulk export index listing one export per UTC day present in the log, with `/exports/{date}.jsonl` and `/exports/{date}.checkpoint.json` |
 | `GET /keys` | public keys for signature checks, and the checkpoint signer set as `checkpointSigners` (test-only) |

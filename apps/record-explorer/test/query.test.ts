@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { RecordLog, mockLog } from "../src/log.js";
 import {
   CivicEvent, entryHash, verifyEvent, verifyInclusion, verifySignatures, PRODUCING_BODY_POLICY,
+  search,
 } from "../src/core.js";
 import { HybridVerifier, KeySet, makeSigner, publicKeys } from "../src/sig.js";
 import { testSigningKeys } from "../src/testkeys.js";
@@ -23,6 +24,8 @@ import {
   buildDailyExportJsonl,
   buildDailyExportCheckpoint,
   verifyExportLines,
+  querySearch,
+  SearchQuery,
   EntriesPage,
   EntryRecord,
   InclusionReceiptResponse,
@@ -419,6 +422,137 @@ test("HTTP server serves /entries, /entries/{hash}, /proofs/inclusion/{hash}, /c
     assert.equal((await get("/exports/2026-02-30.jsonl")).status, 400);
     assert.equal((await get("/exports/not-a-date.checkpoint.json")).status, 400);
     assert.equal((await get("/exports/other.txt")).status, 404);
+  } finally {
+    server.kill();
+  }
+});
+
+type SearchHit = { event: CivicEvent; receipt: { entryHash: string; index: number; treeSize: number; path: string[] } };
+
+test("querySearch: actor and time filters, inclusive bounds, and invalid input", async () => {
+  const log = await mockLog();
+  const events = log.events;
+  const seqs = (r: ReturnType<typeof querySearch>) => {
+    assert.equal(r.ok, true, r.ok ? "" : r.error);
+    return r.ok ? r.value.map((e) => e.seq) : [];
+  };
+  const run = (p: Partial<SearchQuery>) =>
+    querySearch(events, { q: null, type: null, actor: null, from: null, to: null, ...p });
+  const all = events.map((e) => e.seq);
+
+  // No filters: same as the existing search.
+  assert.deepEqual(seqs(run({})), all);
+  assert.deepEqual(seqs(run({ q: "broadband", type: "official.post" })), search(events, "broadband", "official.post").map((e) => e.seq));
+  assert.deepEqual(seqs(run({ q: "", type: "", actor: "", from: "", to: "" })), all);
+
+  // Each filter alone.
+  assert.deepEqual(seqs(run({ actor: "office:sd-house-12" })), [3, 4, 11]);
+  assert.deepEqual(seqs(run({ actor: "assembly" })), [9]);
+  assert.deepEqual(seqs(run({ actor: "staffer:sd-house-12/alex-m" })), [], "actor matches actor.id, not actor.via");
+  assert.deepEqual(seqs(run({ actor: "OFFICE:SD-HOUSE-12" })), [], "actor match is exact");
+  assert.deepEqual(seqs(run({ from: "2026-10-07" })), [5, 6, 7, 8, 9, 10, 11]);
+  assert.deepEqual(seqs(run({ to: "2026-10-03" })), [0, 1, 2]);
+
+  // All combined, and empty q with filters.
+  assert.deepEqual(seqs(run({ q: "broadband", type: "official.post", actor: "office:sd-house-12", from: "2026-10-05", to: "2026-10-08" })), [4]);
+  assert.deepEqual(seqs(run({ q: "", actor: "republic", from: "2026-10-03", to: "2026-10-07" })), [1, 2, 5, 6, 7, 8]);
+  assert.deepEqual(seqs(run({ type: "record.suppression", actor: "office:sd-house-12" })), []);
+
+  // Inclusive boundaries with timestamps.
+  assert.deepEqual(seqs(run({ from: "2026-10-04T14:00:00Z", to: "2026-10-06T14:00:00Z" })), [3, 4]);
+  assert.deepEqual(seqs(run({ from: "2026-10-04T14:00:00.001Z", to: "2026-10-06T13:59:59.999Z" })), []);
+  assert.deepEqual(seqs(run({ from: "2026-10-04T09:00:00-05:00", to: "2026-10-04T14:00:00+00:00" })), [3]);
+
+  // Date-only bounds: from starts the UTC day, to covers the whole UTC day.
+  assert.deepEqual(seqs(run({ from: "2026-10-04", to: "2026-10-04" })), [3]);
+  assert.deepEqual(seqs(run({ from: "2026-10-04T14:00:00Z", to: "2026-10-04" })), [3]);
+  assert.deepEqual(seqs(run({ from: "2026-10-04", to: "2026-10-04T13:59:59Z" })), []);
+  assert.deepEqual(seqs(run({ from: "2026-10-03", to: "2026-10-03" })), [1, 2]);
+
+  // No matches.
+  assert.deepEqual(seqs(run({ q: "nonexistentterm", actor: "republic" })), []);
+  assert.deepEqual(seqs(run({ from: "2027-01-01" })), []);
+
+  // Invalid dates and timestamps.
+  for (const bad of ["2026-02-30", "not-a-date", "2026-10-04T14:00:00", "2026-10-04 14:00:00Z", "2026-13-01",
+    "2026-10-04T25:00:00Z", "2026-10-04T14:60:00Z", "10/04/2026", "2026-10-04T14:00:00+25:00"]) {
+    const f = run({ from: bad });
+    assert.equal(f.ok, false, "from=" + bad);
+    if (!f.ok) assert.match(f.error, /^invalid from; /);
+    const t = run({ to: bad });
+    assert.equal(t.ok, false, "to=" + bad);
+    if (!t.ok) assert.match(t.error, /^invalid to; /);
+  }
+
+  // Reversed ranges.
+  for (const [f, t] of [["2026-10-08", "2026-10-04"], ["2026-10-05T00:00:00Z", "2026-10-04"], ["2026-10-05", "2026-10-04T23:00:00Z"]]) {
+    const r = run({ from: f, to: t });
+    assert.equal(r.ok, false, "from=" + f + ", to=" + t);
+    if (!r.ok) assert.equal(r.error, "need from <= to");
+  }
+  // Equal bounds are valid.
+  assert.equal(run({ from: "2026-10-04T14:00:00Z", to: "2026-10-04T14:00:00Z" }).ok, true);
+});
+
+test("HTTP server serves /search with actor, from and to filters", async () => {
+  const server = spawn(process.execPath, [join(here, "..", "src", "server.js")], { env: { ...process.env, PORT: "0" } });
+  try {
+    const base = await new Promise<string>((resolve, reject) => {
+      server.stdout.on("data", (b: Buffer) => {
+        const m = /http:\/\/localhost:(\d+)/.exec(String(b));
+        if (m) resolve(`http://localhost:${m[1]}`);
+      });
+      server.on("exit", (c) => reject(new Error("server exited " + c)));
+    });
+    const get = (p: string) => fetch(base + p);
+    const cp = await (await get("/checkpoints/latest")).json() as { treeSize: number; root: string; time: string };
+    const keys = await (await get("/keys")).json() as KeySet;
+    const verifier = new HybridVerifier(keys.keys);
+
+    const hits = async (p: string) => {
+      const res = await get(p);
+      assert.equal(res.status, 200, p);
+      return await res.json() as SearchHit[];
+    };
+    const seqs = (h: SearchHit[]) => h.map((x) => x.event.seq);
+
+    const all = await hits("/search");
+    assert.equal(all.length, cp.treeSize);
+    assert.deepEqual(seqs(await hits("/search?q=&type=")), seqs(all));
+
+    assert.deepEqual(seqs(await hits("/search?actor=office:sd-house-12")), [3, 4, 11]);
+    assert.deepEqual(seqs(await hits("/search?type=official.post")), [4]);
+    assert.deepEqual(seqs(await hits("/search?from=2026-10-07")), [5, 6, 7, 8, 9, 10, 11]);
+    assert.deepEqual(seqs(await hits("/search?to=2026-10-03")), [0, 1, 2]);
+    assert.deepEqual(seqs(await hits("/search?q=&actor=republic&from=2026-10-03&to=2026-10-07")), [1, 2, 5, 6, 7, 8]);
+    const combined = await hits("/search?q=broadband&type=official.post&actor=office:sd-house-12&from=2026-10-05&to=2026-10-08");
+    assert.deepEqual(seqs(combined), [4]);
+    assert.deepEqual(seqs(await hits("/search?from=2026-10-04T14:00:00Z&to=2026-10-06T14:00:00Z")), [3, 4]);
+    assert.deepEqual(seqs(await hits("/search?from=2026-10-04&to=2026-10-04")), [3]);
+    assert.deepEqual(await hits("/search?actor=nobody"), []);
+    assert.deepEqual(await hits("/search?q=nonexistentterm&from=2026-10-01"), []);
+
+    // Receipts on filtered results still verify, and the entry signatures still verify.
+    for (const h of [...combined, ...(await hits("/search?actor=republic&to=2026-10-07"))]) {
+      assert.equal(h.receipt.index, h.event.seq);
+      assert.equal(h.receipt.treeSize, cp.treeSize);
+      assert.equal(await verifyEvent(h.event, h.receipt, cp as never), true);
+      assert.equal(await verifySignatures(h.event, verifier, PRODUCING_BODY_POLICY), true);
+    }
+
+    for (const p of ["/search?from=2026-02-30", "/search?to=yesterday", "/search?from=2026-10-04T14:00:00",
+      "/search?from=2026-10-08&to=2026-10-04", "/search?from=2026-10-05T00:00:00Z&to=2026-10-04"]) {
+      const res = await get(p);
+      assert.equal(res.status, 400, p);
+      assert.match(res.headers.get("content-type") ?? "", /application\/json/);
+      const body = await res.json() as { error?: string };
+      assert.equal(typeof body.error, "string", p);
+    }
+    assert.deepEqual(await (await get("/search?from=2026-10-08&to=2026-10-04")).json(), { error: "need from <= to" });
+
+    // The explorer page offers the new filters.
+    const page = await (await get("/")).text();
+    for (const id of ["actor", "from", "to"]) assert.match(page, new RegExp(`<label>[^<]*<input id="${id}"`));
   } finally {
     server.kill();
   }
