@@ -1,6 +1,41 @@
 # Semantic Republic
 
-Implementation of the citizen credential system specified in
+Semantic Republic is an association of citizens, governed by a written Founding Charter. It exists "to make the will of the people visible, the conduct of power accountable, and the ideas of the people achievable, by persuasion and never by force, within the law and in the light of day." It is not a government, and never a rival to one.
+
+Promises made in public can be edited, buried or forgotten. The Charter's answer is the Open Record, a public log where entries are only ever added. A correction is a new entry, and nothing is erased. Anyone can check that what they see is genuine. This repository holds the Charter and the software built for it so far.
+
+## What works today
+
+- **Open Record explorer (prototype).** A local web page that shows a hash-chained log of mock Civic Events. The browser checks each result's inclusion receipt and signatures itself, and shows a **Verified** badge only when every check passes.
+- **Credential contracts.** Seven Solidity contracts, including the attester registry, uniqueness set and enrollment gate, with passing tests.
+- **Conformance checks.** Scripts that check the Invariant titles and the hash of the Charter's Enduring Core.
+
+## What is not ready yet
+
+- The explorer's events are mock events, and all of its signatures use test-only keys.
+- Nothing is deployed, and the code has not been audited.
+- Enrollment proofs come from a circuit that is not production-ready, and some of the enrollment tests use a mock verifier. The wallet SDK and a full path from enrollment to voting are specified but not built.
+- None of the Charter's 36 Invariants can be tested in full yet. Their 36 named tests are skipped, and a skip is not a pass. Another 16 tests check parts of eight Invariants.
+
+## Try it yourself
+
+The explorer needs Node.js 20.19 or later.
+
+```bash
+git clone https://github.com/Semantic-Republic/semantic-republic.git
+cd semantic-republic/apps/record-explorer
+npm ci
+npm test
+npm start
+```
+
+Then open http://localhost:8787 and search the record. Each result shows whether the browser verified it.
+
+## Get involved
+
+Read the [Founding Charter](docs/FOUNDING-CHARTER.md) and test its rules against the code. To contribute, open an issue or a pull request as described in [CONTRIBUTING.md](CONTRIBUTING.md). Report suspected vulnerabilities privately, as [SECURITY.md](SECURITY.md) describes.
+
+This repository is an implementation of the citizen credential system specified in
 `docs/charter/semantic-republic-spec-credential.md`. The Founding Charter,
 `docs/FOUNDING-CHARTER.md`, is the canonical text; every rule in code yields to it.
 
@@ -19,7 +54,7 @@ specified) and [`docs/GLOSSARY.md`](docs/GLOSSARY.md).
 | `docs/GLOSSARY.md` | Short newcomer glossary |
 | `contracts/` | Foundry project (Solidity); `forge-std` v1.17.0 vendored under `lib/` |
 | `circuits/` | Enrollment circuit draft and PQ prototype (see `circuits/README.md`) |
-| `conformance/` | Conformance Suite: mapping checks plus one scaffold test per Invariant (EA.3.2) |
+| `conformance/` | Conformance Suite: mapping checks, one scaffold test per Invariant, and partial checks for eight Invariants (EA.3.2) |
 | `apps/record-explorer/` | Prototype Open Record explorer |
 | `.devcontainer/` | Pinned build environment |
 
