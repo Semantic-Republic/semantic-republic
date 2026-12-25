@@ -84,6 +84,7 @@ are specified, not present under `contracts/src/`.
 | `conformance/check_mapping.py` | Implemented | Checks invariant titles against `invariants.json` |
 | `conformance/check_core_fixity.py` | Implemented | Checks Enduring Core hash |
 | `conformance/test/InvariantConformance.t.sol` | Scaffold | 36 tests; each calls `vm.skip(true)`. Skips are **not** passes. |
+| `conformance/test/InvariantPartial.t.sol` | Partial | 16 tests (3 fuzz tests) that each check one part of an Invariant: 1, 2, 3, 6, 11, 14, 15 and 16. A passing partial check does **not** mean the Invariant is met; the named tests above stay skipped. See `conformance/README.md`. |
 
 ## Reading order for newcomers
 

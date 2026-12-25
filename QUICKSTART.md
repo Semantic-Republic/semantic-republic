@@ -131,12 +131,12 @@ make deps build test
 ```bash
 python3 conformance/check_mapping.py      # invariant titles ↔ mapping file
 python3 conformance/check_core_fixity.py   # Enduring Core hash
-cd conformance && forge test -vv          # 36 placeholder stubs (skipped, not failing)
+cd conformance && forge test -vv          # 36 named stubs (skipped) + 16 partial checks (passing)
 ```
 
 Or: `make conformance`.
 
-The Solidity suite under `conformance/test/InvariantConformance.t.sol` is a **scaffold**: every test calls `vm.skip(true)`. Skipped stubs are not evidence that an Invariant holds. See `conformance/README.md` and `docs/IMPLEMENTED.md`.
+The Solidity suite under `conformance/test/InvariantConformance.t.sol` is a **scaffold**: every one of its 36 tests calls `vm.skip(true)`. Skipped stubs are not evidence that an Invariant holds. `conformance/test/InvariantPartial.t.sol` adds 16 partial checks, each covering one part of Invariant 1, 2, 3, 6, 11, 14, 15 or 16. A passing partial check does not mean the Invariant is met. See `conformance/README.md` and `docs/IMPLEMENTED.md`.
 
 ## 6. Full local gate
 
@@ -144,7 +144,7 @@ The Solidity suite under `conformance/test/InvariantConformance.t.sol` is a **sc
 make check
 ```
 
-Runs deps, `forge fmt --check`, build, contract tests, and conformance (Python + skipped stubs).
+Runs deps, `forge fmt --check`, build, contract tests, and conformance (Python checks, 36 skipped stubs, and 16 partial checks).
 
 ## What this quickstart does not cover
 

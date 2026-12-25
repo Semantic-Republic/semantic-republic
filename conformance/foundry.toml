@@ -3,7 +3,14 @@ src = "src"
 test = "test"
 out = "out"
 libs = ["../contracts/lib"]
-remappings = ["forge-std/=../contracts/lib/forge-std/src/"]
+remappings = [
+  "forge-std/=../contracts/lib/forge-std/src/",
+  "srcontracts/=../contracts/",
+  "@semaphore-protocol/contracts/=../contracts/node_modules/@semaphore-protocol/contracts/",
+  "@zk-kit/=../contracts/node_modules/@zk-kit/",
+  "poseidon-solidity/=../contracts/node_modules/poseidon-solidity/",
+]
+fs_permissions = [{ access = "read", path = "../contracts/test/fixtures" }]
 solc_version = "0.8.30"
 evm_version = "cancun"
 allow_paths = ["../contracts"]
