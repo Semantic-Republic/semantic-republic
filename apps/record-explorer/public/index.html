@@ -15,6 +15,7 @@ input,select,button{font-size:1rem;padding:.4rem}
 #keyhistory table{border-collapse:collapse;margin-top:.3rem}
 #keyhistory th,#keyhistory td{border:1px solid #d0d7de;padding:.2rem .5rem;text-align:left}
 #keyhistory.warn{color:#a40e26;font-weight:600}
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 </style></head>
 <body>
 <h1>Open Record Explorer</h1>
@@ -22,7 +23,8 @@ input,select,button{font-size:1rem;padding:.4rem}
 <form id="f"><input id="q" placeholder="Search the record…" size="40">
 <select id="t"><option value="">All types</option><option>idea.create</option><option>idea.aggregate</option>
 <option>official.champion</option><option>official.post</option><option>official.reply</option>
-<option>signal.tally</option><option>assembly.vote.result</option><option>pause.invoke</option><option>record.suppression</option></select>
+<option>signal.tally</option><option>assembly.vote.result</option><option>pause.invoke</option><option>record.suppression</option>
+<option>key.publish</option><option>key.revoke</option></select>
 <label>Actor <input id="actor" placeholder="actor id" size="20"></label>
 <label>From <input id="from" placeholder="YYYY-MM-DD" size="12"></label>
 <label>To <input id="to" placeholder="YYYY-MM-DD" size="12"></label>
