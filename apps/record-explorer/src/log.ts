@@ -135,4 +135,3 @@ export async function mockLog(): Promise<RecordLog> {
     subject: { kind: "idea", id: "idea:7f3a" }, body: { text: "Signed after the first key was revoked." }, cause: null });
   return log;
 }
-

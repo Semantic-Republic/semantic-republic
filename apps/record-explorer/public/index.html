@@ -18,7 +18,7 @@ input,select,button{font-size:1rem;padding:.4rem}
 </style></head>
 <body>
 <h1>Open Record Explorer</h1>
-<p class="meta">Every result is verified in your browser: its inclusion receipt against the published checkpoint, its ML-DSA-65 and Ed25519 signatures against the signing key history it derives itself from the log, and the checkpoint's co-signatures against the published checkpoint signers. Nothing is taken on trust.</p>
+<p class="meta">Every result is verified in your browser: its inclusion receipt against the published checkpoint, its ML-DSA-65 and Ed25519 signatures against the signing key history it derives itself from the log, and the checkpoint's co-signatures against the published checkpoint signers. The checkpoint signer list itself comes from this server.</p>
 <form id="f"><input id="q" placeholder="Search the record…" size="40">
 <select id="t"><option value="">All types</option><option>idea.create</option><option>idea.aggregate</option>
 <option>official.champion</option><option>official.post</option><option>official.reply</option>
@@ -109,9 +109,11 @@ const historyBody = document.getElementById("keyhistorybody");
 try {
   if (!cp) throw new Error("no checkpoint");
   const page = await getJson("/entries");
-  const m = await logMatchesCheckpoint(page.entries.map((x) => x.event), cp, declaredHashes(page));
+  const events = page.entries.map((x) => x.event);
+  const m = await logMatchesCheckpoint(events, cp, declaredHashes(page));
   if (!m.ok) throw new Error(m.reason);
-  const h = await deriveKeyHistory(page.entries.map((x) => x.event));
+  // Only entries committed to by the checkpoint count. Any later entries are left out.
+  const h = await deriveKeyHistory(events.slice(0, cp.treeSize));
   if (!h.bootstrapped) throw new Error("the log has no accepted key.publish bootstrap");
   history = h;
   keysLine.textContent = `Signing key history: derived in your browser from ${h.treeSize} log entries that match the checkpoint; ${h.keys.length} keys published, ${h.keys.filter((k) => k.revokedSeq !== null).length} revoked${keySet && keySet.testOnly ? " (test-only keys, not real)" : ""}.`;

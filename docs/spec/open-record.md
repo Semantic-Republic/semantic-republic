@@ -93,6 +93,8 @@ Consistent with spec-credential §16 and Invariants 32–33:
 
 - Each `sig` element names its `alg` and `kid`. Keys are published as Civic Events (`key.publish`, `key.revoke`) so key history is itself in the Record.
 - Verifiers accept an entry only if **every** algorithm required by the policy in force at that `seq` verifies. Algorithm policy is changed through EA.5, never by a client.
+- The prototype (§10) verifies entry signatures through a `SignatureVerifier` interface, with ML-DSA-65 AND Ed25519 required for every entry and test-only keys. The prototype also verifies checkpoint co-signatures from 3 of 5 test-only checkpoint signers, each signing with ML-DSA-65, Ed25519 and SLH-DSA-SHA2-128s.
+
 ### 6.1 Key events and key history (prototype rules)
 
 The points below that §6 does not state are prototype choices. They apply to entry signing keys.
@@ -108,8 +110,6 @@ The points below that §6 does not state are prototype choices. They apply to en
 **Rejected key events.** A key event is rejected, and changes nothing, if it is malformed, if its actor is not the key administrator, if its signatures do not verify under keys valid at its `seq`, if it publishes a key that was published before (including a revoked key, which is never revived), or if it revokes a key that was never published or is already revoked. A rejected key event stays in the log, is listed as rejected in the key history, and is itself not accepted.
 
 **Deriving history.** A verifier derives key history from the log entries, starting at `seq` 0, and checks that those entries are the log committed to by a checkpoint it has verified: an intact hash chain, the checkpoint's tree size, and the checkpoint's Merkle root. A key list served by a server, such as `GET /keys`, is not a substitute for this derivation.
-
-- The prototype (§10) verifies entry signatures through a `SignatureVerifier` interface, with ML-DSA-65 AND Ed25519 required for every entry and test-only keys. The prototype also verifies checkpoint co-signatures from 3 of 5 test-only checkpoint signers, each signing with ML-DSA-65, Ed25519 and SLH-DSA-SHA2-128s.
 
 ## 7. Query API
 
