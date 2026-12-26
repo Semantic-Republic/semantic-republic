@@ -18,6 +18,12 @@ import {IEnrollmentVerifier} from "srcontracts/src/interfaces/IEnrollmentVerifie
 import {EnrollmentGroth16Verifier} from "srcontracts/src/verifiers/EnrollmentGroth16Verifier.sol";
 import {Groth16EnrollmentVerifier} from "srcontracts/src/verifiers/Groth16EnrollmentVerifier.sol";
 import {MockEnrollmentVerifier} from "srcontracts/test/mocks/MockEnrollmentVerifier.sol";
+import {RevocationRegistry} from "srcontracts/src/RevocationRegistry.sol";
+import {HeartbeatGate} from "srcontracts/src/HeartbeatGate.sol";
+import {ParkedSet} from "srcontracts/src/ParkedSet.sol";
+import {IHeartbeatVerifier} from "srcontracts/src/interfaces/IHeartbeatVerifier.sol";
+import {MockHeartbeatVerifier} from "srcontracts/test/mocks/MockHeartbeatVerifier.sol";
+import {MockParkedVerifier} from "srcontracts/test/mocks/MockParkedVerifier.sol";
 
 /// @title Conformance Suite: partial checks (EA.3.2, EA.5.2)
 /// @notice Each test here checks ONE PART of an Invariant against the contracts in this repository.
@@ -32,10 +38,20 @@ contract InvariantPartialTest is Test {
     EnrollmentGate internal gate;
     ActionNullifiers internal an;
     Groth16EnrollmentVerifier internal ver;
+    RevocationRegistry internal rev;
+    HeartbeatGate internal hb;
+    ParkedSet internal parked;
+    MockHeartbeatVerifier internal hbVer;
+    MockParkedVerifier internal parkVer;
 
     address internal gov = makeAddr("governance");
     address internal panel = makeAddr("integrityPanel");
     address internal stranger = makeAddr("stranger");
+    address internal jury = makeAddr("reviewJury");
+    uint256 internal constant ORACLE1_PK = 0xA11CE1;
+    uint256 internal constant ORACLE2_PK = 0xA11CE2;
+    uint256 internal constant ORACLE3_PK = 0xA11CE3;
+    uint256 internal constant ATTESTER_PK = 0xB0B001;
 
     string internal enr; // enrollment circuit fixtures (real Groth16 proofs)
     string internal sem; // Semaphore v4 fixtures (real membership proofs)
@@ -60,6 +76,12 @@ contract InvariantPartialTest is Test {
         gate = new EnrollmentGate(gov, reg, uniq, dg, 7 days, 30 days);
         ver = new Groth16EnrollmentVerifier(new EnrollmentGroth16Verifier());
         an = new ActionNullifiers(semaphore, dg, vm.parseJsonBytes32(sem, ".domain"));
+        vm.warp(1792065600); // 2026-10-15 12:00 UTC, the fixture issuance month
+        rev = new RevocationRegistry(gov, semaphore);
+        hb = new HeartbeatGate(gov, semaphore, dg, rev, keccak256("sr.heartbeat.conformance"), 90 days, 30 days, 1 days);
+        parked = new ParkedSet(gov, semaphore, 30 days, 20, 730 days);
+        hbVer = new MockHeartbeatVerifier();
+        parkVer = new MockParkedVerifier();
 
         string[] memory leaves = vm.parseJsonStringArray(enr, ".keyLeaves");
         vm.startPrank(gov);
@@ -73,6 +95,14 @@ contract InvariantPartialTest is Test {
         dg.createDistrict(D1);
         dg.createDistrict(D2);
         gate.setVerifier(ver);
+        rev.addOracle(vm.addr(ORACLE1_PK));
+        rev.addOracle(vm.addr(ORACLE2_PK));
+        rev.addOracle(vm.addr(ORACLE3_PK));
+        rev.setRebuttalSigner(vm.addr(ATTESTER_PK), true);
+        rev.setReviewJury(jury);
+        rev.setOracleKeysRoot(424242);
+        hb.setVerifier(hbVer);
+        parked.setVerifier(parkVer);
         vm.stopPrank();
 
         uint256[] memory c = new uint256[](3);
@@ -82,7 +112,6 @@ contract InvariantPartialTest is Test {
         vm.prank(address(gate));
         dg.insertBatch(D1, c);
         message = uint256(keccak256("ballot-payload")) >> 8;
-        vm.warp(1792065600); // 2026-10-15 12:00 UTC, the fixture issuance month
     }
 
     // ------------------------------------------------------------------ helpers
@@ -381,7 +410,16 @@ contract InvariantPartialTest is Test {
         string[6] memory names = [
             "getMembers()", "members()", "listMembers()", "getAllMembers()", "members(bytes32)", "enrollments(bytes32)"
         ];
-        address[5] memory targets = [address(reg), address(uniq), address(dg), address(gate), address(an)];
+        address[8] memory targets = [
+            address(reg),
+            address(uniq),
+            address(dg),
+            address(gate),
+            address(an),
+            address(rev),
+            address(hb),
+            address(parked)
+        ];
         for (uint256 t; t < targets.length; t++) {
             for (uint256 i; i < names.length; i++) {
                 (bool ok, bytes memory ret) =
@@ -440,9 +478,19 @@ contract InvariantPartialTest is Test {
     /// Not covered: custodians, releases, principal and inactivity (no stake, escrow or heartbeat contracts exist).
     function test_Invariant14_16_partial_implementedContractsNeitherAcceptNorHoldEther() public {
         CharterAnchor anchor = new CharterAnchor(keccak256("charter"));
-        address[7] memory targets =
-            [address(reg), address(uniq), address(dg), address(gate), address(an), address(anchor), address(ver)];
-        vm.deal(stranger, 7 ether);
+        address[10] memory targets = [
+            address(reg),
+            address(uniq),
+            address(dg),
+            address(gate),
+            address(an),
+            address(anchor),
+            address(ver),
+            address(rev),
+            address(hb),
+            address(parked)
+        ];
+        vm.deal(stranger, 10 ether);
         for (uint256 i; i < targets.length; i++) {
             vm.prank(stranger);
             (bool ok,) = targets[i].call{value: 1 ether}("");
@@ -461,7 +509,7 @@ contract InvariantPartialTest is Test {
     /// Not covered: stake positions and Escrow claims, which are not built.
     function test_Invariant15_partial_implementedContractsHaveNoTransferSelectors() public {
         CharterAnchor anchor = new CharterAnchor(keccak256("charter"));
-        address[8] memory targets = [
+        address[11] memory targets = [
             address(reg),
             address(uniq),
             address(dg),
@@ -469,7 +517,10 @@ contract InvariantPartialTest is Test {
             address(an),
             address(anchor),
             address(ver),
-            address(ver.groth16())
+            address(ver.groth16()),
+            address(rev),
+            address(hb),
+            address(parked)
         ];
         bytes4[7] memory sels = [
             bytes4(0xa9059cbb), // transfer(address,uint256)
@@ -490,6 +541,193 @@ contract InvariantPartialTest is Test {
                 assertTrue(!ok || ret.length == 0, "transfer-like call succeeded");
             }
         }
+    }
+
+    // ------------------------------------------------------------------ M4 lifecycle partial checks
+
+    /// Invariant 6, part: HeartbeatGate and ParkedSet events carry no commitment, nullifier or park tag.
+    /// Not covered: Semaphore's own MembersAdded event, calldata, and off-chain relayers.
+    function test_Invariant06_partial_heartbeatAndParkedEventsCarryNoCommitmentOrTag() public {
+        uint256 nf = 919191;
+        uint256 newCommit = 818181;
+        uint256 tag = 717171;
+        uint256 ep = hb.currentEpoch();
+
+        IHeartbeatVerifier.HeartbeatSignals memory hs = IHeartbeatVerifier.HeartbeatSignals({
+            districtId: D1,
+            enrolledRoot: dg.root(D1),
+            revRoot: rev.revRoot(),
+            oracleKeysRoot: rev.oracleKeysRoot(),
+            epoch: ep,
+            nullifier: nf,
+            newCommitment: newCommit
+        });
+        bytes memory hProof = abi.encode(keccak256(abi.encode(hs)));
+
+        uint256[] memory dummies = new uint256[](20);
+        for (uint256 i; i < 20; i++) {
+            dummies[i] = 500000 + i;
+        }
+
+        IHeartbeatVerifier.HeartbeatSignals memory seed = IHeartbeatVerifier.HeartbeatSignals({
+            districtId: D1,
+            enrolledRoot: dg.root(D1),
+            revRoot: rev.revRoot(),
+            oracleKeysRoot: rev.oracleKeysRoot(),
+            epoch: ep,
+            nullifier: 919190,
+            newCommitment: 818180
+        });
+        hb.refresh(seed, abi.encode(keccak256(abi.encode(seed))));
+
+        vm.recordLogs();
+        hb.refresh(hs, hProof);
+        parked.queuePark(tag, abi.encode(keccak256(abi.encode("PARK", tag))));
+        vm.warp(block.timestamp + 30 days);
+        parked.flushBatch(dummies, new uint256[](0), new uint256[][](0), new uint256[][](0));
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+
+        uint256 checked;
+        for (uint256 i; i < logs.length; i++) {
+            if (logs[i].emitter != address(hb) && logs[i].emitter != address(parked)) continue;
+            checked++;
+            for (uint256 t; t < logs[i].topics.length; t++) {
+                uint256 w = uint256(logs[i].topics[t]);
+                assertTrue(w != nf && w != newCommit && w != tag, "event topic leaks secret or tag");
+            }
+            bytes memory d = logs[i].data;
+            for (uint256 o; o + 32 <= d.length; o += 32) {
+                uint256 w;
+                assembly {
+                    w := mload(add(add(d, 32), o))
+                }
+                assertTrue(w != nf && w != newCommit && w != tag, "event data leaks secret or tag");
+            }
+        }
+        assertGe(checked, 3, "expected HeartbeatRecorded, ParkQueued, and BatchPublished");
+    }
+
+    /// Invariant 11, part: a single Death Oracle cannot suspend a tag, and removing one of three
+    /// Death Oracles does not stop the remaining two from submitting a 2-of-3 match.
+    /// Not covered: OPRF nodes, vendors, or government identity providers.
+    function test_Invariant11_partial_deathMatchRequiresTwoOfThreeAndSurvivesOneOracleRemoval() public {
+        uint256 tag = 31337;
+        bytes32 digest = rev.deathMatchDigest(tag, 1);
+        (uint8 v1, bytes32 r1, bytes32 s1) = vm.sign(ORACLE1_PK, digest);
+        bytes memory sig1 = abi.encodePacked(r1, s1, v1);
+
+        // Single oracle cannot suspend alone.
+        vm.expectRevert(RevocationRegistry.DuplicateOracle.selector);
+        rev.submitDeathMatch(tag, 1, sig1, sig1);
+
+        // Remove oracle 1; oracles 2 and 3 still succeed.
+        vm.prank(gov);
+        rev.removeOracle(vm.addr(ORACLE1_PK));
+
+        (uint8 v2, bytes32 r2, bytes32 s2) = vm.sign(ORACLE2_PK, digest);
+        (uint8 v3, bytes32 r3, bytes32 s3) = vm.sign(ORACLE3_PK, digest);
+        rev.submitDeathMatch(tag, 1, abi.encodePacked(r2, s2, v2), abi.encodePacked(r3, s3, v3));
+        assertTrue(rev.isRevokedOrSuspended(tag));
+    }
+
+    /// Invariant 16, part: missed heartbeats pause active status only by absence after the 30-day
+    /// grace period, and a subsequent valid heartbeat restores active status without touching funds.
+    /// Not covered: stake and escrow refund paths (not built).
+    function test_Invariant16_partial_missedHeartbeatPausesByAbsenceAndRestoresCleanly() public {
+        uint256 ep0 = hb.currentEpoch();
+        IHeartbeatVerifier.HeartbeatSignals memory s0 = IHeartbeatVerifier.HeartbeatSignals({
+            districtId: D1,
+            enrolledRoot: dg.root(D1),
+            revRoot: rev.revRoot(),
+            oracleKeysRoot: rev.oracleKeysRoot(),
+            epoch: ep0,
+            nullifier: 4444,
+            newCommitment: 5555
+        });
+        hb.refresh(s0, abi.encode(keccak256(abi.encode(s0))));
+        uint256 root0 = hb.activeRoot(D1, ep0);
+        assertTrue(hb.isActiveRoot(D1, root0));
+
+        // Past the 90-day epoch + 30-day grace window, epoch 0 is paused by absence.
+        vm.warp(hb.genesisTimestamp() + (ep0 + 1) * 90 days + 30 days);
+        assertFalse(hb.isActiveRoot(D1, root0));
+
+        // Next valid heartbeat restores active status.
+        uint256 ep1 = hb.currentEpoch();
+        IHeartbeatVerifier.HeartbeatSignals memory s1 = IHeartbeatVerifier.HeartbeatSignals({
+            districtId: D1,
+            enrolledRoot: dg.root(D1),
+            revRoot: rev.revRoot(),
+            oracleKeysRoot: rev.oracleKeysRoot(),
+            epoch: ep1,
+            nullifier: 4445,
+            newCommitment: 5556
+        });
+        hb.refresh(s1, abi.encode(keccak256(abi.encode(s1))));
+        assertTrue(hb.isActiveRoot(D1, hb.activeRoot(D1, ep1)));
+    }
+
+    /// Invariant 22, part: ParkedSet enforces 30-day batching, at least 20 dummy commitments per
+    /// batch, rounded-100 size bands, and the 24-month cooling-off period before un-parking.
+    /// Not covered: POA onboarding enforcement and in-circuit role-action non-membership proofs.
+    function test_Invariant22_partial_parkedSetEnforcesBatchingPaddingAndCoolingOff() public {
+        uint256 tag = 606060;
+        parked.queuePark(tag, abi.encode(keccak256(abi.encode("PARK", tag))));
+
+        uint256[] memory tooFew = new uint256[](19);
+        uint256[] memory dummies = new uint256[](20);
+        for (uint256 i; i < 20; i++) {
+            if (i < 19) tooFew[i] = 800000 + i;
+            dummies[i] = 800000 + i;
+        }
+
+        // Batch interval enforced.
+        vm.expectRevert(ParkedSet.BatchNotDue.selector);
+        parked.flushBatch(dummies, new uint256[](0), new uint256[][](0), new uint256[][](0));
+
+        // Padding floor enforced.
+        vm.warp(block.timestamp + 30 days);
+        vm.expectRevert(ParkedSet.InsufficientPadding.selector);
+        parked.flushBatch(tooFew, new uint256[](0), new uint256[][](0), new uint256[][](0));
+
+        // Batch publishes with rounded size band.
+        parked.flushBatch(dummies, new uint256[](0), new uint256[][](0), new uint256[][](0));
+        assertEq(parked.sizeBand(), 0);
+        assertTrue(semaphore.hasMember(parked.parkedGroupId(), tag));
+
+        // Cooling-off period enforced before un-parking.
+        vm.warp(block.timestamp + 730 days - 1);
+        vm.expectRevert(ParkedSet.CoolingOffActive.selector);
+        parked.queueUnpark(tag, abi.encode(keccak256(abi.encode("UNPARK", tag))));
+
+        vm.warp(block.timestamp + 1);
+        parked.queueUnpark(tag, abi.encode(keccak256(abi.encode("UNPARK", tag))));
+        assertEq(parked.pendingUnparkCount(), 1);
+    }
+
+    /// Invariant 23, part: a death match cannot be sealed before the 30-day rebuttal window closes,
+    /// and a sealed credential can still be overturned on Review Jury appeal.
+    /// Not covered: jury selection VRF, commit-reveal voting, and notice delivery.
+    function test_Invariant23_partial_deathMatchHasRebuttalWindowAndJuryAppeal() public {
+        uint256 tag = 909090;
+        bytes32 digest = rev.deathMatchDigest(tag, 2);
+        (uint8 v1, bytes32 r1, bytes32 s1) = vm.sign(ORACLE1_PK, digest);
+        (uint8 v2, bytes32 r2, bytes32 s2) = vm.sign(ORACLE2_PK, digest);
+        rev.submitDeathMatch(tag, 2, abi.encodePacked(r1, s1, v1), abi.encodePacked(r2, s2, v2));
+
+        // Cannot seal during the 30-day rebuttal window.
+        vm.warp(block.timestamp + 30 days);
+        vm.expectRevert(RevocationRegistry.RebuttalWindowOpen.selector);
+        rev.seal(tag);
+
+        // Seals after the deadline; Review Jury appeal can overturn it.
+        vm.warp(block.timestamp + 1);
+        rev.seal(tag);
+        assertEq(uint8(rev.statusOf(tag)), uint8(RevocationRegistry.Status.Sealed));
+
+        vm.prank(jury);
+        rev.overturnByJury(tag, WHY, new uint256[](0));
+        assertEq(uint8(rev.statusOf(tag)), uint8(RevocationRegistry.Status.None));
     }
 
     function _contains(bytes memory code, bytes4 sel) internal pure returns (bool) {

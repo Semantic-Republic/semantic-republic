@@ -23,10 +23,10 @@ Status key:
 | `UniquenessSet` | §4.2 | Implemented | `contracts/src/UniquenessSet.sol` |
 | `EnrollmentGate` | §4.3 | Implemented | `contracts/src/EnrollmentGate.sol` |
 | `DistrictGroups` | §4.4 | Implemented | `contracts/src/DistrictGroups.sol` |
-| `HeartbeatGate` | §4.5 / §6 | Specified | — |
+| `HeartbeatGate` | §4.5 / §6 | Implemented | `contracts/src/HeartbeatGate.sol` |
 | `ActionNullifiers` | §4.6 | Implemented | `contracts/src/ActionNullifiers.sol` |
-| `RevocationRegistry` | §4.7 | Specified | — |
-| `ParkedSet` | §4.8 | Specified | — |
+| `RevocationRegistry` | §4.7 | Implemented | `contracts/src/RevocationRegistry.sol` |
+| `ParkedSet` | §4.8 | Implemented | `contracts/src/ParkedSet.sol` |
 | `POARegistry` | §4.9 | Specified | — |
 | `UpgradeGate` | §4.10 / §10 | Specified | — |
 | `SafetyPause` | §4.10 / §10 | Specified | — |
@@ -34,9 +34,12 @@ Status key:
 | `CharterAnchor` | (support) | Implemented | `contracts/src/CharterAnchor.sol` |
 | `Roles` | (support) | Implemented | `contracts/src/Roles.sol` |
 
-Milestone context: the implemented set aligns with Credential Specification
-§15 milestone **M3** (on-chain registry skeleton). **M4** and **M5** contracts
-are specified, not present under `contracts/src/`.
+Milestone context: the implemented set covers Credential Specification §15
+milestone **M3** (on-chain registry skeleton) and the **M4** credential
+lifecycle contracts (`HeartbeatGate`, `RevocationRegistry`, `ParkedSet`).
+Remaining **M5** and governance/safety contracts (`POARegistry`, `UpgradeGate`,
+`SafetyPause`, `CheckpointPublisher`) are specified and not yet present under
+`contracts/src/`.
 
 ## Circuits and proofs
 
@@ -85,7 +88,7 @@ are specified, not present under `contracts/src/`.
 | `conformance/check_mapping.py` | Implemented | Checks invariant titles against `invariants.json` |
 | `conformance/check_core_fixity.py` | Implemented | Checks Enduring Core hash |
 | `conformance/test/InvariantConformance.t.sol` | Scaffold | 36 tests; each calls `vm.skip(true)`. Skips are **not** passes. |
-| `conformance/test/InvariantPartial.t.sol` | Partial | 16 tests (3 fuzz tests) that each check one part of an Invariant: 1, 2, 3, 6, 11, 14, 15 and 16. A passing partial check does **not** mean the Invariant is met; the named tests above stay skipped. See `conformance/README.md`. |
+| `conformance/test/InvariantPartial.t.sol` | Partial | 21 tests (3 fuzz tests) that each check one part of an Invariant: 1, 2, 3, 6, 11, 14, 15, 16, 22 and 23. A passing partial check does **not** mean the Invariant is met; the named tests above stay skipped. See `conformance/README.md`. |
 
 ## Reading order for newcomers
 
