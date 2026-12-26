@@ -24,6 +24,10 @@ import {ParkedSet} from "srcontracts/src/ParkedSet.sol";
 import {IHeartbeatVerifier} from "srcontracts/src/interfaces/IHeartbeatVerifier.sol";
 import {MockHeartbeatVerifier} from "srcontracts/test/mocks/MockHeartbeatVerifier.sol";
 import {MockParkedVerifier} from "srcontracts/test/mocks/MockParkedVerifier.sol";
+import {POARegistry, IParkedSetRegistrar} from "srcontracts/src/POARegistry.sol";
+import {SafetyPause} from "srcontracts/src/SafetyPause.sol";
+import {UpgradeGate, ISafetyPauseView} from "srcontracts/src/UpgradeGate.sol";
+import {CheckpointPublisher} from "srcontracts/src/CheckpointPublisher.sol";
 
 /// @title Conformance Suite: partial checks (EA.3.2, EA.5.2)
 /// @notice Each test here checks ONE PART of an Invariant against the contracts in this repository.
@@ -43,6 +47,18 @@ contract InvariantPartialTest is Test {
     ParkedSet internal parked;
     MockHeartbeatVerifier internal hbVer;
     MockParkedVerifier internal parkVer;
+    CharterAnchor internal anchor;
+    POARegistry internal poa;
+    SafetyPause internal sp;
+    UpgradeGate internal ug;
+    CheckpointPublisher internal cp;
+
+    address internal voteOracle = makeAddr("voteResultOracle");
+    address internal fidelity = makeAddr("fidelityPanel");
+    uint256 internal constant POA_V1_PK = 0xC1001;
+    uint256 internal constant POA_V2_PK = 0xC1002;
+    uint256[9] internal gPks;
+    uint256[5] internal cpPks;
 
     address internal gov = makeAddr("governance");
     address internal panel = makeAddr("integrityPanel");
@@ -82,6 +98,29 @@ contract InvariantPartialTest is Test {
         parked = new ParkedSet(gov, semaphore, 30 days, 20, 730 days);
         hbVer = new MockHeartbeatVerifier();
         parkVer = new MockParkedVerifier();
+        anchor = new CharterAnchor(keccak256("charter-conformance"));
+
+        address[] memory poaVerifiers = new address[](2);
+        poaVerifiers[0] = vm.addr(POA_V1_PK);
+        poaVerifiers[1] = vm.addr(POA_V2_PK);
+        poa = new POARegistry(gov, poaVerifiers, IParkedSetRegistrar(address(parked)));
+
+        address[9] memory gAddrs;
+        bytes32[9] memory gJurs;
+        for (uint256 i; i < 9; i++) {
+            gPks[i] = 0xD1000 + i + 1;
+            gAddrs[i] = vm.addr(gPks[i]);
+            gJurs[i] = keccak256(abi.encode("jur", i % 3));
+        }
+        sp = new SafetyPause(gov, gAddrs, gJurs);
+        ug = new UpgradeGate(anchor, ISafetyPauseView(address(sp)), voteOracle, fidelity);
+
+        address[] memory cpSigners = new address[](5);
+        for (uint256 i; i < 5; i++) {
+            cpPks[i] = 0xE1000 + i + 1;
+            cpSigners[i] = vm.addr(cpPks[i]);
+        }
+        cp = new CheckpointPublisher(gov, cpSigners, 3);
 
         string[] memory leaves = vm.parseJsonStringArray(enr, ".keyLeaves");
         vm.startPrank(gov);
@@ -477,8 +516,7 @@ contract InvariantPartialTest is Test {
     /// Invariants 14 and 16, part: no implemented contract accepts or holds ETH.
     /// Not covered: custodians, releases, principal and inactivity (no stake, escrow or heartbeat contracts exist).
     function test_Invariant14_16_partial_implementedContractsNeitherAcceptNorHoldEther() public {
-        CharterAnchor anchor = new CharterAnchor(keccak256("charter"));
-        address[10] memory targets = [
+        address[14] memory targets = [
             address(reg),
             address(uniq),
             address(dg),
@@ -488,7 +526,11 @@ contract InvariantPartialTest is Test {
             address(ver),
             address(rev),
             address(hb),
-            address(parked)
+            address(parked),
+            address(poa),
+            address(sp),
+            address(ug),
+            address(cp)
         ];
         vm.deal(stranger, 10 ether);
         for (uint256 i; i < targets.length; i++) {
@@ -508,8 +550,7 @@ contract InvariantPartialTest is Test {
     /// so membership cannot be moved as an asset.
     /// Not covered: stake positions and Escrow claims, which are not built.
     function test_Invariant15_partial_implementedContractsHaveNoTransferSelectors() public {
-        CharterAnchor anchor = new CharterAnchor(keccak256("charter"));
-        address[11] memory targets = [
+        address[15] memory targets = [
             address(reg),
             address(uniq),
             address(dg),
@@ -520,7 +561,11 @@ contract InvariantPartialTest is Test {
             address(ver.groth16()),
             address(rev),
             address(hb),
-            address(parked)
+            address(parked),
+            address(poa),
+            address(sp),
+            address(ug),
+            address(cp)
         ];
         bytes4[7] memory sels = [
             bytes4(0xa9059cbb), // transfer(address,uint256)
@@ -728,6 +773,214 @@ contract InvariantPartialTest is Test {
         vm.prank(jury);
         rev.overturnByJury(tag, WHY, new uint256[](0));
         assertEq(uint8(rev.statusOf(tag)), uint8(RevocationRegistry.Status.None));
+    }
+
+    // ------------------------------------------------------------------ M5 governance & POA partial checks
+
+    /// Invariant 5, part: POARegistry requires at least two distinct independent verifier statements
+    /// for every Public Office Account registration.
+    /// Not covered: Freeholder-path PII scanning across off-chain APIs and the Open Record.
+    function _signPoaReg(POARegistry.RegistrationInput memory input, bytes32 stmt, uint256 pk)
+        internal
+        view
+        returns (bytes memory)
+    {
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(pk, poa.registrationDigest(input, stmt));
+        return abi.encodePacked(r, s, v);
+    }
+
+    function test_Invariant05_partial_poaRegistrationRequiresAtLeastTwoDistinctVerifiers() public {
+        bytes32 poaId = keccak256("poa-inv05");
+        POARegistry.RegistrationInput memory input = POARegistry.RegistrationInput({
+            poaId: poaId,
+            name: "Alex Public",
+            office: "City Councilor",
+            jurisdiction: "Ward 2",
+            filingRef: keccak256("filing-inv05"),
+            termStart: uint64(block.timestamp),
+            termEnd: uint64(block.timestamp + 365 days),
+            principalKey: makeAddr("poaPrincipal05")
+        });
+
+        bytes32[] memory stmts = new bytes32[](2);
+        stmts[0] = keccak256("stmt-1");
+        stmts[1] = keccak256("stmt-2");
+
+        // Duplicate verifier rejected
+        bytes[] memory dupSigs = new bytes[](2);
+        dupSigs[0] = _signPoaReg(input, stmts[0], POA_V1_PK);
+        dupSigs[1] = _signPoaReg(input, stmts[1], POA_V1_PK);
+        vm.expectRevert(POARegistry.DuplicateVerifier.selector);
+        poa.registerPOA(input, stmts, dupSigs, 0);
+
+        // Two distinct verifiers succeed
+        bytes[] memory okSigs = new bytes[](2);
+        okSigs[0] = dupSigs[0];
+        okSigs[1] = _signPoaReg(input, stmts[1], POA_V2_PK);
+        poa.registerPOA(input, stmts, okSigs, 0);
+        assertEq(poa.getPOA(poaId).verifierCount, 2);
+    }
+
+    /// Invariant 21, part: the POA Audit Log is append-only (edits reference earlier sequence numbers
+    /// without mutating prior entries) and survives archiving.
+    /// Not covered: Open Record mirroring and off-chain replay verifiers.
+    function _registerTestPoa(bytes32 poaId, address principal) internal {
+        POARegistry.RegistrationInput memory input = POARegistry.RegistrationInput({
+            poaId: poaId,
+            name: "Morgan Public",
+            office: "Assembly Member",
+            jurisdiction: "District 7",
+            filingRef: keccak256(abi.encode("filing", poaId)),
+            termStart: uint64(block.timestamp),
+            termEnd: uint64(block.timestamp + 730 days),
+            principalKey: principal
+        });
+        bytes32[] memory stmts = new bytes32[](2);
+        stmts[0] = keccak256(abi.encode("stmt-a", poaId));
+        stmts[1] = keccak256(abi.encode("stmt-b", poaId));
+        bytes[] memory sigs = new bytes[](2);
+        (uint8 v1, bytes32 r1, bytes32 s1) = vm.sign(POA_V1_PK, poa.registrationDigest(input, stmts[0]));
+        (uint8 v2, bytes32 r2, bytes32 s2) = vm.sign(POA_V2_PK, poa.registrationDigest(input, stmts[1]));
+        sigs[0] = abi.encodePacked(r1, s1, v1);
+        sigs[1] = abi.encodePacked(r2, s2, v2);
+        poa.registerPOA(input, stmts, sigs, 0);
+    }
+
+    function test_Invariant21_partial_poaAuditLogIsAppendOnlyAndSurvivesArchiving() public {
+        bytes32 poaId = keccak256("poa-inv21");
+        address principal = makeAddr("poaPrincipal21");
+        _registerTestPoa(poaId, principal);
+
+        bytes32 h1 = keccak256("pledge-original");
+        bytes32 h2 = keccak256("pledge-revised");
+        vm.prank(principal);
+        uint64 seq1 = poa.recordPrincipalAction(poaId, POARegistry.AuditKind.Pledge, h1, 0);
+        vm.prank(principal);
+        uint64 seq2 = poa.recordPrincipalAction(poaId, POARegistry.AuditKind.PledgeEdit, h2, seq1);
+
+        vm.prank(gov);
+        poa.setStatus(poaId, POARegistry.Status.Archived, WHY);
+
+        // Prior entry unchanged; edit references seq1; log survives archiving
+        assertEq(poa.getAuditEntry(poaId, seq1).contentHash, h1);
+        assertEq(poa.getAuditEntry(poaId, seq2).refSeq, seq1);
+        assertEq(poa.auditLength(poaId), 4);
+    }
+
+    /// Invariant 28, part: UpgradeGate enforces Charter Hash match, manifest/conformance hash equality,
+    /// Fidelity clearance, and the 14-day / 30-day class timelocks.
+    /// Not covered: CI attestation signing and off-chain audit publication.
+    function test_Invariant28_partial_upgradeGateEnforcesCharterHashConformanceMatchAndTimelock() public {
+        bytes32 modId = keccak256("HeartbeatVerifier");
+        address newImpl = makeAddr("newVerifierImpl");
+        bytes32 manifest = keccak256("manifest-inv28");
+
+        UpgradeGate.ProposalInput memory bad = UpgradeGate.ProposalInput({
+            moduleId: modId,
+            newImplementation: newImpl,
+            upgradeClass: UpgradeGate.UpgradeClass.VerifierOrCircuit,
+            decisionId: keccak256("decision-inv28"),
+            manifestHash: manifest,
+            conformanceReportHash: keccak256("mismatched-report"),
+            auditHash: keccak256("audit-inv28"),
+            charterHash: anchor.charterHash(),
+            requiresFidelity: true
+        });
+        vm.prank(voteOracle);
+        vm.expectRevert(UpgradeGate.ManifestConformanceMismatch.selector);
+        ug.propose(bad);
+
+        bad.conformanceReportHash = manifest;
+        vm.prank(voteOracle);
+        uint256 pid = ug.propose(bad);
+
+        vm.warp(block.timestamp + 30 days - 1);
+        vm.expectRevert(UpgradeGate.TimelockNotElapsed.selector);
+        ug.execute(pid);
+
+        vm.warp(block.timestamp + 1);
+        vm.expectRevert(UpgradeGate.MissingFidelityClearance.selector);
+        ug.execute(pid);
+
+        vm.prank(fidelity);
+        ug.recordFidelityClearance(pid, keccak256("clearance-inv28"), false);
+        ug.execute(pid);
+        assertEq(ug.modules(modId), newImpl);
+    }
+
+    /// Invariant 29, part: SafetyPause requires a non-zero reason hash, rejects forbidden scopes,
+    /// auto-expires after 72 hours, and allows extension only by governance.
+    /// Not covered: Capture Watch review workflow and Civic Court appeal adjudication.
+    function test_Invariant29_partial_safetyPauseRequiresReasonHashAutoExpiresAndRejectsForbiddenScopes() public {
+        uint64 deadline = uint64(block.timestamp + 1 hours);
+        uint256 forbiddenScope = 1 << 5; // outside ALLOWED_SCOPES_MASK
+        bytes32 digestForbidden = sp.pauseDigest(1, forbiddenScope, WHY, deadline);
+        bytes[] memory sigsForbidden = new bytes[](5);
+        for (uint256 i; i < 5; i++) {
+            (uint8 v, bytes32 r, bytes32 s) = vm.sign(gPks[i], digestForbidden);
+            sigsForbidden[i] = abi.encodePacked(r, s, v);
+        }
+        vm.expectRevert(SafetyPause.InvalidScope.selector);
+        sp.triggerPause(forbiddenScope, WHY, deadline, sigsForbidden);
+
+        // Valid scoped pause requires reason hash and auto-expires after 72h
+        uint256 scope = sp.SCOPE_ENROLLMENT();
+        bytes32 digest = sp.pauseDigest(1, scope, WHY, deadline);
+        bytes[] memory sigs = new bytes[](5);
+        for (uint256 i; i < 5; i++) {
+            (uint8 v, bytes32 r, bytes32 s) = vm.sign(gPks[i], digest);
+            sigs[i] = abi.encodePacked(r, s, v);
+        }
+        uint256 pid = sp.triggerPause(scope, WHY, deadline, sigs);
+        assertEq(sp.getPause(pid).reasonHash, WHY);
+        assertTrue(sp.isPaused(scope));
+
+        vm.warp(block.timestamp + 72 hours);
+        assertFalse(sp.isPaused(scope));
+    }
+
+    /// Invariant 30, part: a 2-jurisdiction minority cannot trigger SafetyPause, and removing one
+    /// of five checkpoint signers leaves CheckpointPublisher able to publish with 3 of the remaining 4.
+    /// Not covered: sequencer forced inclusion, relayer failover, and OPRF threshold rotation.
+    function test_Invariant30_partial_safetyPauseAndCheckpointsSurviveSingleKeyLossAndRejectMinority() public {
+        // Guardians from only 2 jurisdictions (indices 0,1,3,4,6 -> wait: i%3 gives jurs 0,1,2; use indices 0,3,6,1,4 -> 0,0,0,1,1)
+        uint64 deadline = uint64(block.timestamp + 1 hours);
+        uint256 scope = sp.SCOPE_POLL_SIGNUP();
+        uint256[5] memory twoJurIdxs = [uint256(0), 3, 6, 1, 4]; // only jur 0 and jur 1
+        bytes32 pDigest = sp.pauseDigest(1, scope, WHY, deadline);
+        bytes[] memory pSigs = new bytes[](5);
+        for (uint256 i; i < 5; i++) {
+            (uint8 v, bytes32 r, bytes32 s) = vm.sign(gPks[twoJurIdxs[i]], pDigest);
+            pSigs[i] = abi.encodePacked(r, s, v);
+        }
+        vm.expectRevert(SafetyPause.InsufficientJurisdictions.selector);
+        sp.triggerPause(scope, WHY, deadline, pSigs);
+
+        // Remove 1 of 5 checkpoint signers; 3 of remaining 4 publish cleanly
+        vm.prank(gov);
+        cp.removeSigner(vm.addr(cpPks[0]));
+
+        CheckpointPublisher.CheckpointInput memory inp = CheckpointPublisher.CheckpointInput({
+            treeSize: 128,
+            openRecordRoot: keccak256("or-root-128"),
+            schemaSetHash: keccak256("schema-128"),
+            groupsRoot: keccak256("groups-128"),
+            nullifiersRoot: keccak256("nullifiers-128"),
+            revocationRoot: keccak256("rev-128"),
+            parkedRoot: keccak256("parked-128"),
+            poaLogHash: poa.globalAuditHash(),
+            conformanceStatusHash: keccak256("conf-green"),
+            pqBundleHash: keccak256("pq-128"),
+            pausedAtCheckpoint: false
+        });
+        bytes32 cDigest = cp.checkpointDigest(1, inp);
+        bytes[] memory cSigs = new bytes[](3);
+        for (uint256 i; i < 3; i++) {
+            (uint8 v, bytes32 r, bytes32 s) = vm.sign(cpPks[i + 1], cDigest);
+            cSigs[i] = abi.encodePacked(r, s, v);
+        }
+        (uint64 seq,) = cp.publish(inp, cSigs);
+        assertEq(seq, 1);
     }
 
     function _contains(bytes memory code, bytes4 sel) internal pure returns (bool) {

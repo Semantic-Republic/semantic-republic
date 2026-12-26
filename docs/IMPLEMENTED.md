@@ -27,19 +27,19 @@ Status key:
 | `ActionNullifiers` | §4.6 | Implemented | `contracts/src/ActionNullifiers.sol` |
 | `RevocationRegistry` | §4.7 | Implemented | `contracts/src/RevocationRegistry.sol` |
 | `ParkedSet` | §4.8 | Implemented | `contracts/src/ParkedSet.sol` |
-| `POARegistry` | §4.9 | Specified | — |
-| `UpgradeGate` | §4.10 / §10 | Specified | — |
-| `SafetyPause` | §4.10 / §10 | Specified | — |
-| `CheckpointPublisher` | §4.10 / §11 | Specified | — |
+| `POARegistry` | §4.9 | Implemented | `contracts/src/POARegistry.sol` |
+| `UpgradeGate` | §4.10 / §10 | Implemented | `contracts/src/UpgradeGate.sol` |
+| `SafetyPause` | §4.10 / §10 | Implemented | `contracts/src/SafetyPause.sol` |
+| `CheckpointPublisher` | §4.10 / §11 | Implemented | `contracts/src/CheckpointPublisher.sol` |
 | `CharterAnchor` | (support) | Implemented | `contracts/src/CharterAnchor.sol` |
 | `Roles` | (support) | Implemented | `contracts/src/Roles.sol` |
 
-Milestone context: the implemented set covers Credential Specification §15
-milestone **M3** (on-chain registry skeleton) and the **M4** credential
-lifecycle contracts (`HeartbeatGate`, `RevocationRegistry`, `ParkedSet`).
-Remaining **M5** and governance/safety contracts (`POARegistry`, `UpgradeGate`,
-`SafetyPause`, `CheckpointPublisher`) are specified and not yet present under
-`contracts/src/`.
+Milestone context: all 14 on-chain contracts in Credential Specification §4 are
+implemented under `contracts/src/`, covering **M3** (on-chain registry
+skeleton), **M4** (credential lifecycle: `HeartbeatGate`,
+`RevocationRegistry`, `ParkedSet`), and **M5** (governance, safety, and
+continuity: `POARegistry`, `UpgradeGate`, `SafetyPause`,
+`CheckpointPublisher`).
 
 ## Circuits and proofs
 
