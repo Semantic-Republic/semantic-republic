@@ -151,7 +151,7 @@ Polling is idempotent. Each log is tracked by its transaction hash and log index
 from the last scanned block, so repeated polls never append an entry twice. `POLL_INTERVAL_MS` sets the
 polling interval (default 2000; 0 turns polling off).
 
-To deploy the contracts locally and run a sample lifecycle, start `anvil` and, from `contracts/`:
+To deploy the contracts and real Apache-2.0 BN254 Groth16 verifiers locally and run a sample lifecycle, start `anvil --timestamp 1792065600` (2026-10-15T12:00:00Z, matching the `202610` issuance month in `contracts/test/fixtures/enrollment.json`) and, from `contracts/`:
 
 ```bash
 mkdir -p local-demo
@@ -164,8 +164,10 @@ cast rpc evm_mine --rpc-url http://127.0.0.1:8545
 forge script script/LocalDemo.s.sol --tc LocalDemo --sig "finish()" --rpc-url http://127.0.0.1:8545 --broadcast --private-key $KEY
 ```
 
-The sender and key above are the first public Anvil development account. The demo uses the test-only mock
-proof verifiers and is only for a local chain. Then, from `apps/record-explorer/`:
+The sender and key above are the first public Anvil development account. The demo deploys the real Apache-2.0
+BN254 Groth16 verifiers (`Groth16EnrollmentVerifier`, `Groth16HeartbeatVerifier`, `Groth16ParkedVerifier`) and
+verifies real Groth16 proofs from `contracts/test/fixtures/` generated with a local development Powers of Tau
+setup (not a production ceremony). It is only for a local chain. Then, from `apps/record-explorer/`:
 
 ```bash
 npm run build

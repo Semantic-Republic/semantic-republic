@@ -84,7 +84,8 @@ test("Anvil end-to-end: contract events become verified Open Record entries", { 
   }
   const port = await freePort();
   const url = "http://127.0.0.1:" + port;
-  const anvil = spawn("anvil", ["--port", String(port), "--silent"], { stdio: "ignore" });
+  // Start at 2026-10-15T12:00:00Z so block time matches the 202610 issuance month in test/fixtures/enrollment.json.
+  const anvil = spawn("anvil", ["--port", String(port), "--timestamp", "1792065600", "--silent"], { stdio: "ignore" });
   const outDir = join(contracts, "local-demo");
   const deployments = join(outDir, "deployments.json");
   let server: ChildProcess | undefined;
@@ -103,6 +104,63 @@ test("Anvil end-to-end: contract events become verified Open Record entries", { 
       "--broadcast", "--private-key", ANVIL_KEY], contracts, env);
     const dep = JSON.parse(await readFile(deployments, "utf8"));
     assert.equal(dep.chainId, 31337);
+    const ZERO_ADDR = "0x0000000000000000000000000000000000000000";
+    for (const v of [
+      "EnrollmentGroth16Verifier",
+      "Groth16EnrollmentVerifier",
+      "HeartbeatGroth16Verifier",
+      "Groth16HeartbeatVerifier",
+      "ParkedGroth16Verifier",
+      "Groth16ParkedVerifier",
+    ]) {
+      const addr = dep.contracts[v] as string | undefined;
+      assert.ok(addr && addr !== ZERO_ADDR, "missing deployed verifier " + v);
+      const code = (await rpc(url, "eth_getCode", [addr, "latest"])) as string;
+      assert.ok(code && code !== "0x", "no bytecode at verifier " + v);
+    }
+    // Confirm the live gates point to the deployed Apache-2.0 Groth16 verifiers and reject bogus proofs.
+    for (const [gate, verifier] of [
+      ["EnrollmentGate", "Groth16EnrollmentVerifier"],
+      ["HeartbeatGate", "Groth16HeartbeatVerifier"],
+      ["ParkedSet", "Groth16ParkedVerifier"],
+    ] as const) {
+      const wired = run("cast", ["call", dep.contracts[gate], "verifier()(address)", "--rpc-url", url], contracts).trim();
+      assert.equal(wired.toLowerCase(), (dep.contracts[verifier] as string).toLowerCase(), gate + " verifier mismatch");
+    }
+    const bogusEnroll = run(
+      "cast",
+      [
+        "call",
+        dep.contracts.Groth16EnrollmentVerifier,
+        "verify((uint256,bytes32,bytes32,uint256,uint32),bytes)(bool)",
+        "(1,0x0000000000000000000000000000000000000000000000000000000000000001,0x0000000000000000000000000000000000000000000000000000000000000001,1,202610)",
+        "0x1234",
+        "--rpc-url",
+        url,
+      ],
+      contracts
+    ).trim();
+    assert.equal(bogusEnroll, "false", "Groth16EnrollmentVerifier must reject malformed proofs");
+    const bogusHb = run(
+      "cast",
+      [
+        "call",
+        dep.contracts.Groth16HeartbeatVerifier,
+        "verify((bytes32,uint256,uint256,uint256,uint256,uint256,uint256),bytes)(bool)",
+        "(0x0000000000000000000000000000000000000000000000000000000000000001,1,0,1,0,1,1)",
+        "0x1234",
+        "--rpc-url",
+        url,
+      ],
+      contracts
+    ).trim();
+    assert.equal(bogusHb, "false", "Groth16HeartbeatVerifier must reject malformed proofs");
+    const bogusPark = run(
+      "cast",
+      ["call", dep.contracts.Groth16ParkedVerifier, "verifyPark(uint256,bytes)(bool)", "12345", "0x1234", "--rpc-url", url],
+      contracts
+    ).trim();
+    assert.equal(bogusPark, "false", "Groth16ParkedVerifier must reject malformed proofs");
 
     const started = await startServer({ RPC_URL: url, DEPLOYMENTS_PATH: deployments, POLL_INTERVAL_MS: "500" });
     server = started.child;
@@ -116,9 +174,9 @@ test("Anvil end-to-end: contract events become verified Open Record entries", { 
       "pause.invoke", "pause.reason", "pause.lift", "upgrade.proposed", "checkpoint.anchored"]) {
       assert.ok(types.includes(want), "missing " + want + " in " + types.join(","));
     }
-    assert.equal(types.filter((x) => x === "enrollment.queued").length, 3);
+    assert.equal(types.filter((x) => x === "enrollment.queued").length, 2);
     const contractsSeen = new Set(entries.slice(1).map((e) => (e.body.chain as any).contract));
-    for (const c of ["AttesterRegistry", "DistrictGroups", "EnrollmentGate", "HeartbeatGate", "RevocationRegistry",
+    for (const c of ["AttesterRegistry", "UniquenessSet", "DistrictGroups", "EnrollmentGate", "HeartbeatGate", "RevocationRegistry",
       "ParkedSet", "POARegistry", "SafetyPause", "UpgradeGate", "CheckpointPublisher"]) {
       assert.ok(contractsSeen.has(c), "no entries from " + c);
     }
@@ -138,6 +196,19 @@ test("Anvil end-to-end: contract events become verified Open Record entries", { 
     const text = JSON.stringify(entries);
     for (const secret of ["identityCommitment", "nullifier", "parkTag", "revTag", "keyCommitment"]) {
       assert.ok(!text.includes(secret), "Record leaks " + secret);
+    }
+    // Also confirm fixture secret values (enrollment commitments, heartbeat nullifier, park tags) are absent.
+    const enrollFix = JSON.parse(await readFile(join(contracts, "test/fixtures/enrollment.json"), "utf8"));
+    const hbFix = JSON.parse(await readFile(join(contracts, "test/fixtures/heartbeat.json"), "utf8"));
+    const parkedFix = JSON.parse(await readFile(join(contracts, "test/fixtures/parked.json"), "utf8"));
+    for (const val of [
+      enrollFix.citizenA.commitment,
+      enrollFix.citizenB.commitment,
+      hbFix.citizenAEpoch0.nullifier,
+      parkedFix.citizenAPark.parkTag,
+      parkedFix.citizenBPark.parkTag,
+    ]) {
+      assert.ok(!text.includes(String(val)), "Record leaks secret fixture value");
     }
     // The anchored checkpoint event carries the demo root.
     const anchored = entries.find((e) => e.type === "checkpoint.anchored")!;

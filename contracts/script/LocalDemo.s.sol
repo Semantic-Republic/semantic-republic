@@ -20,22 +20,30 @@ import {SafetyPause} from "../src/SafetyPause.sol";
 import {CharterAnchor} from "../src/CharterAnchor.sol";
 import {UpgradeGate, ISafetyPauseView} from "../src/UpgradeGate.sol";
 import {CheckpointPublisher} from "../src/CheckpointPublisher.sol";
-import {MockEnrollmentVerifier} from "../test/mocks/MockEnrollmentVerifier.sol";
-import {MockHeartbeatVerifier} from "../test/mocks/MockHeartbeatVerifier.sol";
-import {MockParkedVerifier} from "../test/mocks/MockParkedVerifier.sol";
+import {EnrollmentGroth16Verifier} from "../src/verifiers/EnrollmentGroth16Verifier.sol";
+import {Groth16EnrollmentVerifier} from "../src/verifiers/Groth16EnrollmentVerifier.sol";
+import {HeartbeatGroth16Verifier} from "../src/verifiers/HeartbeatGroth16Verifier.sol";
+import {Groth16HeartbeatVerifier} from "../src/verifiers/Groth16HeartbeatVerifier.sol";
+import {ParkedGroth16Verifier} from "../src/verifiers/ParkedGroth16Verifier.sol";
+import {Groth16ParkedVerifier} from "../src/verifiers/Groth16ParkedVerifier.sol";
 
 /// @title LocalDemo
-/// @notice LOCAL DEVELOPMENT ONLY. Deploys the Republic contracts to a local Anvil chain and runs a sample
-///         lifecycle so the Open Record explorer can read real contract events.
+/// @notice LOCAL DEVELOPMENT ONLY. Deploys the Republic contracts and Apache-2.0 BN254 Groth16 verifiers
+///         to a local Anvil chain and runs a sample lifecycle using the checked-in local development
+///         Powers of Tau proof fixtures so the Open Record explorer can read real contract events.
 /// @dev Two stages, because some steps wait for a time interval that only the chain clock can pass:
-///      - `run()` deploys every contract, accredits an attester network, enrolls and flushes a district
-///        batch, records a heartbeat, queues parked tags, and registers a Public Office Account with
-///        Audit Log entries. It writes the deployed addresses as JSON to LOCAL_DEMO_OUT.
+///      - `run()` deploys every contract and real BN254 Groth16 verifier, accredits attester networks,
+///        verifies real Groth16 proofs for heartbeat, enrollment, and parking, flushes a district batch,
+///        and registers a Public Office Account with Audit Log entries. It writes the deployed addresses
+///        as JSON to LOCAL_DEMO_OUT. Start Anvil with `--timestamp 1792065600` (2026-10-15T12:00:00Z) so
+///        block time matches the `202610` issuance month in `test/fixtures/enrollment.json`.
 ///      - `finish()` runs after the caller moves the chain clock past the parked-set batch interval. It
 ///        publishes the parked-set batch, triggers and lifts a Safety Pause, records an upgrade proposal,
 ///        and anchors a checkpoint.
-///      The proof verifiers deployed here are the test-only mocks from contracts/test/mocks. Every signing key used here is a public test key: the funded Anvil development accounts or small
-///      public test numbers. Never use this script or its keys on a public network.
+///      Proof fixtures and verifying keys come from a local development Powers of Tau setup (not a
+///      production ceremony). Every signing key used here is a public test key: the funded Anvil
+///      development accounts or small public test numbers. Never use this script or its keys on a
+///      public network.
 contract LocalDemo is Script {
     // Public test-only signing numbers.
     uint256 internal constant ORACLE1_PK = 0xA001;
@@ -48,10 +56,12 @@ contract LocalDemo is Script {
     uint256 internal constant CHECKPOINT_SIGNER2_PK = 0xC002;
     uint256 internal constant CHECKPOINT_SIGNER3_PK = 0xC003;
 
-    bytes32 internal constant DISTRICT = keccak256("local-demo-district");
-    bytes32 internal constant NETWORK = keccak256("local-demo-attester-network");
+    // Matches the district public signal in test/fixtures/enrollment.json and test/fixtures/heartbeat.json.
+    bytes32 internal constant DISTRICT = keccak256("district-1");
+    bytes32 internal constant NETWORK_A = keccak256("local-demo-attester-network-a");
+    bytes32 internal constant NETWORK_B = keccak256("local-demo-attester-network-b");
     bytes32 internal constant POA_ID = keccak256("local-demo-poa");
-    uint256 internal constant WEEK = 7 days;
+    uint32 internal constant FIXTURE_EPOCH_MONTH = 202610;
 
     address internal d_semaphore;
     AttesterRegistry internal d_attesters;
@@ -66,6 +76,13 @@ contract LocalDemo is Script {
     CharterAnchor internal d_charter;
     UpgradeGate internal d_upgrades;
     CheckpointPublisher internal d_checkpoints;
+
+    EnrollmentGroth16Verifier internal d_enrollmentRawVerifier;
+    Groth16EnrollmentVerifier internal d_enrollmentVerifier;
+    HeartbeatGroth16Verifier internal d_heartbeatRawVerifier;
+    Groth16HeartbeatVerifier internal d_heartbeatVerifier;
+    ParkedGroth16Verifier internal d_parkedRawVerifier;
+    Groth16ParkedVerifier internal d_parkedVerifier;
 
     address internal gov;
     address internal panel;
@@ -85,15 +102,27 @@ contract LocalDemo is Script {
         return vm.envOr("LOCAL_DEMO_OUT", string("local-demo/deployments.json"));
     }
 
-    /// @notice Stage one: deploy and run enrollment, heartbeat, parking and POA steps.
+    /// @notice Stage one: deploy and run heartbeat, enrollment, parking and POA steps with real Groth16 proofs.
     function run() external {
         _init();
         vm.startBroadcast();
-        _deployAndRun();
+        _deployContracts();
+        _configure();
+        _runHeartbeat();
+        _runEnrollment();
+        _runParkingAndPoa();
         vm.stopBroadcast();
+
+        vm.startBroadcast(PRINCIPAL_PK);
+        d_poa.recordPrincipalAction(POA_ID, POARegistry.AuditKind.Pledge, keccak256("local-demo-pledge"), 0);
+        d_poa.recordPrincipalAction(POA_ID, POARegistry.AuditKind.Post, keccak256("local-demo-post"), 0);
+        vm.stopBroadcast();
+
+        _writeDeployments();
+        console.log("local demo deployments written to", _out());
     }
 
-    function _deployAndRun() internal {
+    function _deployContracts() internal {
         d_semaphore = address(new Semaphore(ISemaphoreVerifier(address(new SemaphoreVerifier()))));
         ISemaphoreFull sem = ISemaphoreFull(d_semaphore);
         d_attesters = new AttesterRegistry(gov, panel, sem);
@@ -101,10 +130,22 @@ contract LocalDemo is Script {
         d_groups = new DistrictGroups(gov, sem);
         // A zero batch interval lets the demo flush the enrollment queue in the same run.
         d_enrollment = new EnrollmentGate(gov, d_attesters, d_uniqueness, d_groups, 0, 30 days);
+        require(
+            d_enrollment.isAcceptableEpochMonth(FIXTURE_EPOCH_MONTH),
+            "LocalDemo: start anvil with --timestamp 1792065600 (2026-10-15T12:00:00Z)"
+        );
         d_revocations = new RevocationRegistry(gov, sem);
         d_heartbeat =
             new HeartbeatGate(gov, sem, d_groups, d_revocations, keccak256("sr.heartbeat"), 90 days, 30 days, 1 days);
         d_parked = new ParkedSet(gov, sem, 30 days, 20, 730 days);
+
+        // Real Apache-2.0 BN254 Groth16 verifiers (dev-only Powers of Tau verifying keys).
+        d_enrollmentRawVerifier = new EnrollmentGroth16Verifier();
+        d_enrollmentVerifier = new Groth16EnrollmentVerifier(d_enrollmentRawVerifier);
+        d_heartbeatRawVerifier = new HeartbeatGroth16Verifier();
+        d_heartbeatVerifier = new Groth16HeartbeatVerifier(d_heartbeatRawVerifier);
+        d_parkedRawVerifier = new ParkedGroth16Verifier();
+        d_parkedVerifier = new Groth16ParkedVerifier(d_parkedRawVerifier);
 
         address[] memory poaVerifiers = new address[](2);
         poaVerifiers[0] = vm.addr(POA_VERIFIER1_PK);
@@ -126,51 +167,76 @@ contract LocalDemo is Script {
         signers[1] = vm.addr(CHECKPOINT_SIGNER2_PK);
         signers[2] = vm.addr(CHECKPOINT_SIGNER3_PK);
         d_checkpoints = new CheckpointPublisher(gov, signers, 3);
+    }
 
-        // Configuration.
-        d_attesters.accreditNetwork(NETWORK, keccak256("local-demo-network-metadata"));
-        d_attesters.addKey(NETWORK, 111);
+    function _configure() internal {
+        string memory enrollJson = vm.readFile("test/fixtures/enrollment.json");
+        string memory hbJson = vm.readFile("test/fixtures/heartbeat.json");
+
+        d_attesters.accreditNetwork(NETWORK_A, keccak256("local-demo-network-a-metadata"));
+        d_attesters.accreditNetwork(NETWORK_B, keccak256("local-demo-network-b-metadata"));
+        string[] memory keyLeaves = vm.parseJsonStringArray(enrollJson, ".keyLeaves");
+        d_attesters.addKey(NETWORK_A, vm.parseUint(keyLeaves[0]));
+        d_attesters.addKey(NETWORK_A, vm.parseUint(keyLeaves[1]));
+        d_attesters.addKey(NETWORK_B, vm.parseUint(keyLeaves[2]));
+        require(
+            d_attesters.attesterRoot() == vm.parseUint(vm.parseJsonString(enrollJson, ".attesterRoot")),
+            "LocalDemo: attester root mismatch"
+        );
+
         d_uniqueness.setEnrollmentGate(address(d_enrollment));
-        d_groups.setRoles(address(d_enrollment), gov);
         d_groups.createDistrict(DISTRICT);
-        d_enrollment.setVerifier(new MockEnrollmentVerifier());
+        d_enrollment.setVerifier(d_enrollmentVerifier);
         d_revocations.addOracle(vm.addr(ORACLE1_PK));
         d_revocations.addOracle(vm.addr(ORACLE2_PK));
-        d_revocations.setOracleKeysRoot(777);
-        d_heartbeat.setVerifier(new MockHeartbeatVerifier());
-        d_parked.setVerifier(new MockParkedVerifier());
+        d_revocations.setOracleKeysRoot(vm.parseUint(vm.parseJsonString(hbJson, ".oracleKeysRoot")));
+        d_heartbeat.setVerifier(d_heartbeatVerifier);
+        d_parked.setVerifier(d_parkedVerifier);
         d_parked.setPoaRegistrar(address(d_poa));
+    }
 
-        // Enrollment and batch flush.
-        uint32 month = _epochMonth(block.timestamp);
-        for (uint256 i; i < 3; i++) {
-            IEnrollmentVerifier.EnrollmentSignals memory s = IEnrollmentVerifier.EnrollmentSignals({
-                attesterRoot: d_attesters.attesterRoot(),
-                districtId: DISTRICT,
-                dun: keccak256(abi.encode("local-demo-dun", i)),
-                identityCommitment: 1001 + i,
-                epochMonth: month
-            });
-            d_enrollment.enroll(s, abi.encode(keccak256(abi.encode(s))));
+    function _runHeartbeat() internal {
+        string memory hbJson = vm.readFile("test/fixtures/heartbeat.json");
+        string[] memory hbCommitments = vm.parseJsonStringArray(hbJson, ".enrolledCommitments");
+        uint256[] memory hbLeaves = new uint256[](hbCommitments.length);
+        for (uint256 i; i < hbCommitments.length; i++) {
+            hbLeaves[i] = vm.parseUint(hbCommitments[i]);
         }
+        // Seed the district with heartbeat.json's fixture commitments so the live DistrictGroups root
+        // matches enrolledRoot, then hand the enrollmentGate role to EnrollmentGate for enrollment.
+        d_groups.setRoles(gov, gov);
+        d_groups.insertBatch(DISTRICT, hbLeaves);
+        d_groups.setRoles(address(d_enrollment), gov);
+        require(
+            d_groups.root(DISTRICT) == vm.parseUint(vm.parseJsonString(hbJson, ".enrolledRoot")),
+            "LocalDemo: heartbeat enrolled root mismatch"
+        );
+
+        (IHeartbeatVerifier.HeartbeatSignals memory hbSignals, bytes memory hbProof) =
+            _loadHeartbeat(hbJson, "citizenAEpoch0");
+        d_heartbeat.refresh(hbSignals, hbProof);
+    }
+
+    function _runEnrollment() internal {
+        string memory enrollJson = vm.readFile("test/fixtures/enrollment.json");
+        (IEnrollmentVerifier.EnrollmentSignals memory enrA, bytes memory enrProofA) =
+            _loadEnroll(enrollJson, "citizenA");
+        (IEnrollmentVerifier.EnrollmentSignals memory enrB, bytes memory enrProofB) =
+            _loadEnroll(enrollJson, "citizenB");
+        d_enrollment.enroll(enrA, enrProofA);
+        d_enrollment.enroll(enrB, enrProofB);
         d_enrollment.flushBatch(DISTRICT);
+    }
 
-        // Heartbeat. The submitter reads the live roots when the transaction executes, because the
-        // enrollment batch is shuffled with block randomness and its root can differ from the simulation.
-        new LocalHeartbeatSubmitter(d_heartbeat, d_groups, d_revocations).submit(DISTRICT, 9001, 5555);
+    function _runParkingAndPoa() internal {
+        string memory parkedJson = vm.readFile("test/fixtures/parked.json");
+        (uint256 parkTagA, bytes memory parkProofA) = _loadParked(parkedJson, "citizenAPark");
+        uint256 parkTagB = vm.parseUint(vm.parseJsonString(parkedJson, ".citizenBPark.parkTag"));
+        d_parked.queuePark(parkTagA, parkProofA);
+        _registerPoa(d_poa, parkTagB);
+    }
 
-        // Parking, and POA onboarding that forwards a second park tag through the registrar hook.
-        uint256 tag = 424242;
-        d_parked.queuePark(tag, abi.encode(keccak256(abi.encode("PARK", tag))));
-        _registerPoa(d_poa, 515151);
-
-        vm.stopBroadcast();
-        vm.startBroadcast(PRINCIPAL_PK);
-        d_poa.recordPrincipalAction(POA_ID, POARegistry.AuditKind.Pledge, keccak256("local-demo-pledge"), 0);
-        d_poa.recordPrincipalAction(POA_ID, POARegistry.AuditKind.Post, keccak256("local-demo-post"), 0);
-        vm.stopBroadcast();
-        vm.startBroadcast();
-
+    function _writeDeployments() internal {
         string memory c = "contracts";
         vm.serializeAddress(c, "Semaphore", d_semaphore);
         vm.serializeAddress(c, "AttesterRegistry", address(d_attesters));
@@ -184,12 +250,17 @@ contract LocalDemo is Script {
         vm.serializeAddress(c, "SafetyPause", address(d_pause));
         vm.serializeAddress(c, "CharterAnchor", address(d_charter));
         vm.serializeAddress(c, "UpgradeGate", address(d_upgrades));
-        string memory contractsJson = vm.serializeAddress(c, "CheckpointPublisher", address(d_checkpoints));
+        vm.serializeAddress(c, "CheckpointPublisher", address(d_checkpoints));
+        vm.serializeAddress(c, "EnrollmentGroth16Verifier", address(d_enrollmentRawVerifier));
+        vm.serializeAddress(c, "Groth16EnrollmentVerifier", address(d_enrollmentVerifier));
+        vm.serializeAddress(c, "HeartbeatGroth16Verifier", address(d_heartbeatRawVerifier));
+        vm.serializeAddress(c, "Groth16HeartbeatVerifier", address(d_heartbeatVerifier));
+        vm.serializeAddress(c, "ParkedGroth16Verifier", address(d_parkedRawVerifier));
+        string memory contractsJson = vm.serializeAddress(c, "Groth16ParkedVerifier", address(d_parkedVerifier));
         string memory json = string.concat(
             "{\"chainId\": ", vm.toString(block.chainid), ", \"fromBlock\": 0, \"contracts\": ", contractsJson, "}"
         );
         vm.writeJson(json, _out());
-        console.log("local demo deployments written to", _out());
     }
 
     function _registerPoa(POARegistry poa, uint256 parkTag) internal {
@@ -296,47 +367,74 @@ contract LocalDemo is Script {
         vm.stopBroadcast();
     }
 
+    function _decodeProof(string memory json, string memory prefix) internal pure returns (bytes memory) {
+        uint256[2] memory a = [
+            vm.parseUint(vm.parseJsonString(json, string.concat(prefix, ".a[0]"))),
+            vm.parseUint(vm.parseJsonString(json, string.concat(prefix, ".a[1]")))
+        ];
+        uint256[2][2] memory b = [
+            [
+                vm.parseUint(vm.parseJsonString(json, string.concat(prefix, ".b[0][0]"))),
+                vm.parseUint(vm.parseJsonString(json, string.concat(prefix, ".b[0][1]")))
+            ],
+            [
+                vm.parseUint(vm.parseJsonString(json, string.concat(prefix, ".b[1][0]"))),
+                vm.parseUint(vm.parseJsonString(json, string.concat(prefix, ".b[1][1]")))
+            ]
+        ];
+        uint256[2] memory c = [
+            vm.parseUint(vm.parseJsonString(json, string.concat(prefix, ".c[0]"))),
+            vm.parseUint(vm.parseJsonString(json, string.concat(prefix, ".c[1]")))
+        ];
+        return abi.encode(a, b, c);
+    }
+
+    function _loadEnroll(string memory json, string memory name)
+        internal
+        pure
+        returns (IEnrollmentVerifier.EnrollmentSignals memory s, bytes memory proof)
+    {
+        string memory p = string.concat(".", name);
+        s = IEnrollmentVerifier.EnrollmentSignals({
+            attesterRoot: vm.parseUint(vm.parseJsonString(json, ".attesterRoot")),
+            districtId: DISTRICT,
+            dun: bytes32(vm.parseUint(vm.parseJsonString(json, string.concat(p, ".dun")))),
+            identityCommitment: vm.parseUint(vm.parseJsonString(json, string.concat(p, ".commitment"))),
+            epochMonth: FIXTURE_EPOCH_MONTH
+        });
+        proof = _decodeProof(json, p);
+    }
+
+    function _loadHeartbeat(string memory json, string memory name)
+        internal
+        pure
+        returns (IHeartbeatVerifier.HeartbeatSignals memory s, bytes memory proof)
+    {
+        string memory p = string.concat(".", name);
+        s = IHeartbeatVerifier.HeartbeatSignals({
+            districtId: DISTRICT,
+            enrolledRoot: vm.parseUint(vm.parseJsonString(json, ".enrolledRoot")),
+            revRoot: vm.parseUint(vm.parseJsonString(json, string.concat(p, ".revRoot"))),
+            oracleKeysRoot: vm.parseUint(vm.parseJsonString(json, ".oracleKeysRoot")),
+            epoch: vm.parseUint(vm.parseJsonString(json, string.concat(p, ".epoch"))),
+            nullifier: vm.parseUint(vm.parseJsonString(json, string.concat(p, ".nullifier"))),
+            newCommitment: vm.parseUint(vm.parseJsonString(json, string.concat(p, ".newCommitment")))
+        });
+        proof = _decodeProof(json, p);
+    }
+
+    function _loadParked(string memory json, string memory name)
+        internal
+        pure
+        returns (uint256 parkTag, bytes memory proof)
+    {
+        string memory p = string.concat(".", name);
+        parkTag = vm.parseUint(vm.parseJsonString(json, string.concat(p, ".parkTag")));
+        proof = _decodeProof(json, p);
+    }
+
     function _sign(uint256 pk, bytes32 digest) internal pure returns (bytes memory) {
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(pk, digest);
         return abi.encodePacked(r, s, v);
-    }
-
-    /// @dev UTC year and month of `timestamp` as YYYYMM (Howard Hinnant's civil-date algorithm).
-    function _epochMonth(uint256 timestamp) internal pure returns (uint32) {
-        uint256 z = timestamp / 1 days + 719468;
-        uint256 era = z / 146097;
-        uint256 doe = z - era * 146097;
-        uint256 yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-        uint256 doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-        uint256 mp = (5 * doy + 2) / 153;
-        uint256 month = mp < 10 ? mp + 3 : mp - 9;
-        uint256 year = yoe + era * 400 + (month <= 2 ? 1 : 0);
-        return uint32(year * 100 + month);
-    }
-}
-
-/// @notice LOCAL DEVELOPMENT ONLY. Submits a mock heartbeat using the roots current at execution time.
-contract LocalHeartbeatSubmitter {
-    HeartbeatGate public immutable heartbeat;
-    DistrictGroups public immutable groups;
-    RevocationRegistry public immutable revocations;
-
-    constructor(HeartbeatGate heartbeat_, DistrictGroups groups_, RevocationRegistry revocations_) {
-        heartbeat = heartbeat_;
-        groups = groups_;
-        revocations = revocations_;
-    }
-
-    function submit(bytes32 districtId, uint256 nullifier, uint256 newCommitment) external {
-        IHeartbeatVerifier.HeartbeatSignals memory h = IHeartbeatVerifier.HeartbeatSignals({
-            districtId: districtId,
-            enrolledRoot: groups.root(districtId),
-            revRoot: revocations.revRoot(),
-            oracleKeysRoot: revocations.oracleKeysRoot(),
-            epoch: heartbeat.currentEpoch(),
-            nullifier: nullifier,
-            newCommitment: newCommitment
-        });
-        heartbeat.refresh(h, abi.encode(keccak256(abi.encode(h))));
     }
 }

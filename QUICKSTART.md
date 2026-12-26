@@ -54,9 +54,10 @@ npm start     # http://localhost:8787 — mock Open Record
 
 Or from the repo root: `make record-explorer` (install + test only).
 
-To read events from the local contracts instead of the mock log, deploy the local demo to Anvil as described
-in `apps/record-explorer/README.md` ("Reading events from the local contracts"), then start the explorer with
-`RPC_URL` and `DEPLOYMENTS_PATH`:
+To read events from the local contracts instead of the mock log, start Anvil with `anvil --timestamp 1792065600`
+and deploy the local demo (which wires the real Apache-2.0 BN254 Groth16 verifiers for enrollment, heartbeat,
+and parked credentials using dev-only Powers of Tau fixtures) as described in `apps/record-explorer/README.md`
+("Reading events from the local contracts"), then start the explorer with `RPC_URL` and `DEPLOYMENTS_PATH`:
 
 ```bash
 cd apps/record-explorer
