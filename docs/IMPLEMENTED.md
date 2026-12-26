@@ -91,7 +91,7 @@ continuity: `POARegistry`, `UpgradeGate`, `SafetyPause`,
 | `conformance/check_mapping.py` | Implemented | Checks invariant titles against `invariants.json` |
 | `conformance/check_core_fixity.py` | Implemented | Checks Enduring Core hash |
 | `conformance/test/InvariantConformance.t.sol` | Scaffold | 36 tests; each calls `vm.skip(true)`. Skips are **not** passes. |
-| `conformance/test/InvariantPartial.t.sol` | Partial | 29 tests (3 fuzz tests), including real-proof Groth16 verifier checks for Enrollment, Heartbeat, and ParkedSet, that each check one part of an Invariant: 1, 2, 3, 5, 6, 11, 14, 15, 16, 21, 22, 23, 28, 29, and 30. A passing partial check does **not** mean the Invariant is met; the named tests above stay skipped. See `conformance/README.md`. |
+| `conformance/test/InvariantPartial*.t.sol` | Partial | 55 tests (11 fuzz tests) across `InvariantPartial.t.sol` (29), `InvariantPartialCrypto.t.sol` (12), and `InvariantPartialGovernance.t.sol` (14), exercising all 14 §4 contracts, the BN254 Groth16 verifiers (Enrollment, Heartbeat, ParkedSet), and the Semaphore verifier across 25 of 36 Invariants (1, 2, 3, 4, 5, 6, 7, 10, 11, 14, 15, 16, 20, 21, 22, 23, 24, 27, 28, 29, 30, 32, 34, 35, and 36). The remaining 11 Invariants (8, 9, 12, 13, 17, 18, 19, 25, 26, 31, and 33) remain outside current on-chain scope. A passing partial check does **not** mean the Invariant is met; all 36 named placeholders stay skipped. See `conformance/README.md`. |
 
 ## Reading order for newcomers
 
