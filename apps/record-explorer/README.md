@@ -124,5 +124,57 @@ The exit code is 0 when every check passes and 1 when one fails.
 Checkpoint co-signing uses test-only keys. The continuity check compares the latest checkpoint against what the same browser
 saw on an earlier visit. It cannot detect a split view shown to different readers.
 
-Not yet included: anchors on a public chain, signed tree heads every 10 minutes, real signing keys,
-reading from the local contracts.
+## Reading events from the local contracts
+
+By default the explorer serves the mock log. When the environment variable `RPC_URL` is set, it builds the
+log from events emitted by the local Republic contracts on that JSON-RPC endpoint instead, for example a
+local Anvil chain. `DEPLOYMENTS_PATH` must point to a JSON file with the deployed addresses:
+
+```json
+{ "chainId": 31337, "fromBlock": 0, "contracts": { "EnrollmentGate": "0x...", "HeartbeatGate": "0x..." } }
+```
+
+The bridge (`src/chain.ts`) reads logs with `eth_getLogs`, decodes the known events of `AttesterRegistry`,
+`UniquenessSet`, `DistrictGroups`, `EnrollmentGate`, `HeartbeatGate`, `RevocationRegistry`, `ParkedSet`,
+`POARegistry`, `SafetyPause`, `UpgradeGate` and `CheckpointPublisher`, and maps each one to an Open Record
+entry. The log starts with the test-only bootstrap `key.publish`, and every mapped entry is signed with the
+same test-only keys, chained, and covered by the co-signed checkpoints, so the browser and `verify-files`
+verify these entries exactly as they verify mock entries. Each mapped entry carries a `chain` object in its
+body with the chain id, contract name and address, event name, block number, block hash, transaction hash
+and log index. Entry times are the block timestamps.
+
+The bridge keeps no individual Freeholder data. Identity commitments, nullifiers, park tags, revocation tags
+and attester key commitments are never copied into the Record, even when an event carries one.
+`ActionNullifiers.ActionRecorded` and the Semaphore group events are not ingested.
+
+Polling is idempotent. Each log is tracked by its transaction hash and log index, and each poll re-reads
+from the last scanned block, so repeated polls never append an entry twice. `POLL_INTERVAL_MS` sets the
+polling interval (default 2000; 0 turns polling off).
+
+To deploy the contracts locally and run a sample lifecycle, start `anvil` and, from `contracts/`:
+
+```bash
+mkdir -p local-demo
+export LOCAL_DEMO_OUT=local-demo/deployments.json
+export LOCAL_DEMO_GOVERNANCE=0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
+KEY=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80
+forge script script/LocalDemo.s.sol --tc LocalDemo --rpc-url http://127.0.0.1:8545 --broadcast --private-key $KEY
+cast rpc evm_increaseTime 2592001 --rpc-url http://127.0.0.1:8545
+cast rpc evm_mine --rpc-url http://127.0.0.1:8545
+forge script script/LocalDemo.s.sol --tc LocalDemo --sig "finish()" --rpc-url http://127.0.0.1:8545 --broadcast --private-key $KEY
+```
+
+The sender and key above are the first public Anvil development account. The demo uses the test-only mock
+proof verifiers and is only for a local chain. Then, from `apps/record-explorer/`:
+
+```bash
+npm run build
+RPC_URL=http://127.0.0.1:8545 DEPLOYMENTS_PATH=../../contracts/local-demo/deployments.json npm start
+```
+
+`npm test` runs the unit tests for decoding, mapping, idempotent polling and verification. It also runs the
+Anvil end-to-end test, which starts `anvil` on a free port, runs the demo lifecycle, and checks `/entries`,
+`/proofs/inclusion/{hash}`, `/proofs/consistency`, `/checkpoints/latest` and offline `verify-files`. The
+end-to-end test needs `anvil`, `forge` and `cast` on `PATH`; without them it is skipped locally and fails in CI.
+
+Not yet included: anchors on a public chain, signed tree heads every 10 minutes, and real signing keys.

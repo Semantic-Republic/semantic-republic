@@ -38,5 +38,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.8.5
       - run: npm ci
+      - name: Install contract dependencies for the Anvil end-to-end test
+        run: cd ../../contracts && npm ci
       - run: npm test

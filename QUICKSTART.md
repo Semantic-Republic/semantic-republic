@@ -48,11 +48,20 @@ Requires Node.js 20.19 or later.
 ```bash
 cd apps/record-explorer
 npm ci
-npm test      # 87 unit tests
+npm test      # 97 tests, including the Anvil end-to-end test
 npm start     # http://localhost:8787 — mock Open Record
 ```
 
 Or from the repo root: `make record-explorer` (install + test only).
+
+To read events from the local contracts instead of the mock log, deploy the local demo to Anvil as described
+in `apps/record-explorer/README.md` ("Reading events from the local contracts"), then start the explorer with
+`RPC_URL` and `DEPLOYMENTS_PATH`:
+
+```bash
+cd apps/record-explorer
+RPC_URL=http://127.0.0.1:8545 DEPLOYMENTS_PATH=../../contracts/local-demo/deployments.json npm start
+```
 
 This prototype builds a hash-chained mock log of signed Civic Events and an RFC 9162 Merkle tree over them:
 
@@ -113,7 +122,7 @@ The exit code is 0 when every check passes and 1 when one fails.
 - Checkpoint anchors on a public chain.
 - Signed tree heads every 10 minutes.
 - Real signing keys.
-- Reading events from the local contracts.
+
 
 Checkpoint co-signing uses test-only keys. The continuity check compares the latest checkpoint against what the same browser saw before; it does not prove anything to anyone else, because a reader who clears storage, or uses another browser, starts fresh.
 

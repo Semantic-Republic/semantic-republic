@@ -2,7 +2,8 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join, normalize } from "node:path";
-import { mockLog } from "./log.js";
+import { mockLog, RecordLog } from "./log.js";
+import { bridgeOptionsFromEnv, startBridge } from "./chain.js";
 import { Checkpoint } from "./core.js";
 import { publicKeys, KeySet } from "./sig.js";
 import { testSigningKeys } from "./testkeys.js";
@@ -24,7 +25,11 @@ import {
 const here = dirname(fileURLToPath(import.meta.url));
 const pub = join(here, "..", "..", "public");
 const modules = join(here, "..", "..", "node_modules", "@noble");
-const log = await mockLog();
+// Default: the mock log. With RPC_URL and DEPLOYMENTS_PATH set, the log is built from events emitted by the
+// local contracts on that JSON-RPC endpoint (for example a local Anvil chain) and refreshed by polling.
+const bridgeOptions = bridgeOptionsFromEnv();
+const bridge = bridgeOptions ? await startBridge(bridgeOptions) : null;
+const log: RecordLog = bridge ? bridge.log : await mockLog();
 const started = new Date().toISOString();
 // Test-only checkpoint signers: 5 signers, 3 required. Their keys are derived from the published seed.
 const checkpointSigners = await testCheckpointSigners();
@@ -36,7 +41,11 @@ function signed(c: Checkpoint): Promise<SignedCheckpoint> {
   if (!v) { v = signCheckpoint(c, checkpointSigners); signedCache.set(k, v); }
   return v;
 }
-const cp = await signed(await log.checkpoint(started));
+// The mock log never changes after startup, so its latest checkpoint is signed once. The chain-backed log
+// grows as new contract events arrive, so its latest checkpoint is computed from the current log.
+const startupCheckpoint = await signed(await log.checkpoint(started));
+const latest = async (): Promise<SignedCheckpoint> =>
+  bridge ? signed(await log.checkpoint(started)) : startupCheckpoint;
 // Test-only keys. The mock log is signed with them; they are not real keys of any body.
 const keySet: KeySet = { testOnly: true, keys: publicKeys(await testSigningKeys()),
   checkpointSigners: publicCheckpointSignerSet(checkpointSigners) };
@@ -56,7 +65,7 @@ const server = createServer(async (req, res) => {
   };
   const bad = (msg: string) => err(400, msg);
 
-  if (url.pathname === "/checkpoints/latest") return json(cp);
+  if (url.pathname === "/checkpoints/latest") return json(await latest());
   const cpMatch = /^\/checkpoints\/(\d+)$/.exec(url.pathname);
   if (cpMatch) {
     const n = Number(cpMatch[1]);
@@ -82,14 +91,14 @@ const server = createServer(async (req, res) => {
     return json(r.value);
   }
   if (url.pathname === "/proofs/consistency") {
-    const from = size(url.searchParams.get("from")), to = size(url.searchParams.get("to") ?? String(cp.treeSize));
-    if (!(from >= 1 && from <= to && to <= cp.treeSize)) return bad("need 1 <= from <= to <= latest tree size");
+    const from = size(url.searchParams.get("from")), to = size(url.searchParams.get("to") ?? String((await latest()).treeSize));
+    if (!(from >= 1 && from <= to && to <= (await latest()).treeSize)) return bad("need 1 <= from <= to <= latest tree size");
     return json(await log.consistency(from, to));
   }
   if (url.pathname.startsWith("/cause/")) {
     const hash = url.pathname.slice("/cause/".length);
     if (hash.includes("/")) return bad("invalid entry hash; expected 64 lowercase hex characters");
-    const r = await buildCauseChain(log, hash, cp);
+    const r = await buildCauseChain(log, hash, await latest());
     if (!r.ok) {
       const status = r.code === "not_found" ? 404 : r.code === "invalid_hash" ? 400 : 409;
       return err(status, r.error);
@@ -97,7 +106,7 @@ const server = createServer(async (req, res) => {
     return json(r.value);
   }
   if (url.pathname === "/exports" || url.pathname === "/exports/") {
-    return json(buildExportIndex(log, cp), { "x-license": CC0_LICENSE });
+    return json(buildExportIndex(log, await latest()), { "x-license": CC0_LICENSE });
   }
   if (url.pathname.startsWith("/exports/")) {
     const rest = url.pathname.slice("/exports/".length);
@@ -129,7 +138,7 @@ const server = createServer(async (req, res) => {
     const r = querySearch(log.events, { q: p.get("q"), type: p.get("type"), actor: p.get("actor"), from: p.get("from"), to: p.get("to") });
     if (!r.ok) return bad(r.error);
     const hits = r.value;
-    return json(await Promise.all(hits.map(async (e) => ({ event: e, receipt: await log.receipt(e.seq, cp.treeSize) }))));
+    return json(await Promise.all(hits.map(async (e) => ({ event: e, receipt: await log.receipt(e.seq, (await latest()).treeSize) }))));
   }
   try {
     const p = url.pathname === "/" ? "index.html" : normalize(url.pathname).replace(/^[/\\]+/, "");
@@ -152,4 +161,11 @@ const port = Number(process.env.PORT ?? 8787);
 server.listen(port, () => {
   const a = server.address();
   console.log(`record-explorer on http://localhost:${typeof a === "object" && a ? a.port : port}`);
+
+  if (bridge) console.log(`reading contract events from ${bridgeOptions!.rpcUrl} (${log.events.length} entries)`);
 });
+if (bridge && bridgeOptions!.pollMs && bridgeOptions!.pollMs > 0) {
+  setInterval(() => {
+    bridge.ingestor.poll().catch((e: unknown) => console.error(`contract event poll failed: ${String(e)}`));
+  }, bridgeOptions!.pollMs).unref();
+}

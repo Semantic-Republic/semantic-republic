@@ -9,3 +9,4 @@ contracts/node_modules/
 circuits/fixtures-gen/node_modules/
 circuits/enrollment/node_modules/
 circuits/enrollment/build/
+contracts/local-demo/
