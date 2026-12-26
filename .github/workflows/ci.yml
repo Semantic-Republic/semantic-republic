@@ -45,3 +45,17 @@ jobs:
       - name: Install contract dependencies for the Anvil end-to-end test
         run: cd ../../contracts && npm ci
       - run: npm test
+  circuits:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install circom compiler
+        run: |
+          curl -fsSL -L https://github.com/iden3/circom/releases/download/v2.2.2/circom-linux-amd64 -o /usr/local/bin/circom
+          chmod +x /usr/local/bin/circom
+          circom --version
+      - name: Run circuit compilation, witness, and proof tests
+        run: make circuits-test

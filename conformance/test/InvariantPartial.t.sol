@@ -17,6 +17,10 @@ import {CharterAnchor} from "srcontracts/src/CharterAnchor.sol";
 import {IEnrollmentVerifier} from "srcontracts/src/interfaces/IEnrollmentVerifier.sol";
 import {EnrollmentGroth16Verifier} from "srcontracts/src/verifiers/EnrollmentGroth16Verifier.sol";
 import {Groth16EnrollmentVerifier} from "srcontracts/src/verifiers/Groth16EnrollmentVerifier.sol";
+import {HeartbeatGroth16Verifier} from "srcontracts/src/verifiers/HeartbeatGroth16Verifier.sol";
+import {Groth16HeartbeatVerifier} from "srcontracts/src/verifiers/Groth16HeartbeatVerifier.sol";
+import {ParkedGroth16Verifier} from "srcontracts/src/verifiers/ParkedGroth16Verifier.sol";
+import {Groth16ParkedVerifier} from "srcontracts/src/verifiers/Groth16ParkedVerifier.sol";
 import {MockEnrollmentVerifier} from "srcontracts/test/mocks/MockEnrollmentVerifier.sol";
 import {RevocationRegistry} from "srcontracts/src/RevocationRegistry.sol";
 import {HeartbeatGate} from "srcontracts/src/HeartbeatGate.sol";
@@ -990,5 +994,161 @@ contract InvariantPartialTest is Test {
             }
         }
         return false;
+    }
+
+    // =========================================================================
+    // Real Groth16 verifier conformance checks (HeartbeatGate & ParkedSet)
+    // =========================================================================
+
+    function _decodeFixtureProof(string memory j, string memory prefix) internal pure returns (bytes memory) {
+        uint256[2] memory a = [
+            vm.parseUint(vm.parseJsonString(j, string.concat(prefix, ".a[0]"))),
+            vm.parseUint(vm.parseJsonString(j, string.concat(prefix, ".a[1]")))
+        ];
+        uint256[2][2] memory b = [
+            [
+                vm.parseUint(vm.parseJsonString(j, string.concat(prefix, ".b[0][0]"))),
+                vm.parseUint(vm.parseJsonString(j, string.concat(prefix, ".b[0][1]")))
+            ],
+            [
+                vm.parseUint(vm.parseJsonString(j, string.concat(prefix, ".b[1][0]"))),
+                vm.parseUint(vm.parseJsonString(j, string.concat(prefix, ".b[1][1]")))
+            ]
+        ];
+        uint256[2] memory c = [
+            vm.parseUint(vm.parseJsonString(j, string.concat(prefix, ".c[0]"))),
+            vm.parseUint(vm.parseJsonString(j, string.concat(prefix, ".c[1]")))
+        ];
+        return abi.encode(a, b, c);
+    }
+
+    function _loadRealHeartbeat(string memory j, string memory name)
+        internal
+        pure
+        returns (IHeartbeatVerifier.HeartbeatSignals memory s, bytes memory p)
+    {
+        string memory pref = string.concat(".", name);
+        s = IHeartbeatVerifier.HeartbeatSignals({
+            districtId: D1,
+            enrolledRoot: vm.parseUint(vm.parseJsonString(j, ".enrolledRoot")),
+            revRoot: vm.parseUint(vm.parseJsonString(j, string.concat(pref, ".revRoot"))),
+            oracleKeysRoot: vm.parseUint(vm.parseJsonString(j, ".oracleKeysRoot")),
+            epoch: vm.parseUint(vm.parseJsonString(j, string.concat(pref, ".epoch"))),
+            nullifier: vm.parseUint(vm.parseJsonString(j, string.concat(pref, ".nullifier"))),
+            newCommitment: vm.parseUint(vm.parseJsonString(j, string.concat(pref, ".newCommitment")))
+        });
+        p = _decodeFixtureProof(j, pref);
+    }
+
+    function _setupRealHeartbeatGate(string memory j) internal returns (HeartbeatGate realHb) {
+        DistrictGroups realDg = new DistrictGroups(gov, semaphore);
+        realHb =
+            new HeartbeatGate(gov, semaphore, realDg, rev, keccak256("sr.heartbeat.real"), 90 days, 30 days, 1 days);
+        Groth16HeartbeatVerifier realHbVer = new Groth16HeartbeatVerifier(new HeartbeatGroth16Verifier());
+
+        vm.startPrank(gov);
+        realDg.setRoles(address(gate), gov);
+        realDg.createDistrict(D1);
+        rev.setOracleKeysRoot(vm.parseUint(vm.parseJsonString(j, ".oracleKeysRoot")));
+        realHb.setVerifier(realHbVer);
+        vm.stopPrank();
+
+        string[] memory comms = vm.parseJsonStringArray(j, ".enrolledCommitments");
+        uint256[] memory leaves = new uint256[](comms.length);
+        for (uint256 i; i < comms.length; i++) {
+            leaves[i] = vm.parseUint(comms[i]);
+        }
+        vm.prank(address(gate));
+        realDg.insertBatch(D1, leaves);
+    }
+
+    /// @notice Invariant 3 (partial): with the real Groth16 heartbeat verifier wired into HeartbeatGate,
+    ///         a tampered proof is rejected, a valid proof refreshes Active[d][e], and replaying the
+    ///         same epoch nullifier reverts.
+    function test_Invariant03_partial_realHeartbeatVerifierRejectsTamperedAndReplayedProofs() public {
+        string memory j = vm.readFile("../contracts/test/fixtures/heartbeat.json");
+        HeartbeatGate realHb = _setupRealHeartbeatGate(j);
+
+        (IHeartbeatVerifier.HeartbeatSignals memory s, bytes memory p) = _loadRealHeartbeat(j, "citizenAEpoch0");
+
+        bytes memory tampered = bytes.concat(p);
+        tampered[0] ^= 0x01;
+        vm.expectRevert(HeartbeatGate.InvalidProof.selector);
+        realHb.refresh(s, tampered);
+
+        realHb.refresh(s, p);
+        assertEq(realHb.activeSize(D1, 0), 1);
+
+        vm.expectRevert(HeartbeatGate.NullifierUsed.selector);
+        realHb.refresh(s, p);
+    }
+
+    /// @notice Invariant 16 (partial): with the real Groth16 heartbeat verifier, a Freeholder refreshes in
+    ///         epoch 0, becomes paused by absence if not refreshed in a later window, and restores cleanly
+    ///         in epoch 1 with a fresh unlinkable commitment.
+    function test_Invariant16_partial_realHeartbeatVerifierRestoresPausedFreeholderNextEpoch() public {
+        string memory j = vm.readFile("../contracts/test/fixtures/heartbeat.json");
+        HeartbeatGate realHb = _setupRealHeartbeatGate(j);
+
+        (IHeartbeatVerifier.HeartbeatSignals memory s0, bytes memory p0) = _loadRealHeartbeat(j, "citizenAEpoch0");
+        (IHeartbeatVerifier.HeartbeatSignals memory s1, bytes memory p1) = _loadRealHeartbeat(j, "citizenAEpoch1");
+
+        realHb.refresh(s0, p0);
+        uint256 root0 = realHb.activeRoot(D1, 0);
+        assertTrue(realHb.isActiveRoot(D1, root0));
+
+        // Past grace period of epoch 1: epoch 0 root is no longer active (paused by absence)
+        vm.warp(block.timestamp + 90 days + 31 days);
+        assertFalse(realHb.isActiveRoot(D1, root0));
+
+        // Restoration via real Groth16 proof in epoch 1
+        realHb.refresh(s1, p1);
+        assertTrue(realHb.isActiveRoot(D1, realHb.activeRoot(D1, 1)));
+        assertTrue(s0.newCommitment != s1.newCommitment);
+    }
+
+    /// @notice Invariant 22 (partial): with the real Groth16 parked verifier wired into ParkedSet,
+    ///         cross-action proof replay (unpark proof on park, park proof on unpark) fails,
+    ///         batching/padding and cooling-off are enforced, and a real unpark proof succeeds after cooling-off.
+    function test_Invariant22_partial_realParkedVerifierEnforcesDomainSeparationAndCoolingOff() public {
+        string memory j = vm.readFile("../contracts/test/fixtures/parked.json");
+        Groth16ParkedVerifier realParkVer = new Groth16ParkedVerifier(new ParkedGroth16Verifier());
+
+        vm.prank(gov);
+        parked.setVerifier(realParkVer);
+
+        uint256 tagA = vm.parseUint(vm.parseJsonString(j, ".citizenAPark.parkTag"));
+        bytes memory parkProof = _decodeFixtureProof(j, ".citizenAPark");
+        bytes memory unparkProof = _decodeFixtureProof(j, ".citizenAUnpark");
+
+        // Unpark proof cannot be replayed for parking
+        vm.expectRevert(ParkedSet.InvalidProof.selector);
+        parked.queuePark(tagA, unparkProof);
+
+        // Valid real park proof queues tagA
+        parked.queuePark(tagA, parkProof);
+        assertEq(parked.pendingParkCount(), 1);
+
+        // Publish batch after 30 days with >= 20 dummies
+        vm.warp(block.timestamp + 30 days);
+        uint256[] memory dummies = new uint256[](20);
+        for (uint256 i; i < 20; i++) {
+            dummies[i] = 77_000 + i;
+        }
+        uint256[] memory empty = new uint256[](0);
+        uint256[][] memory emptySib = new uint256[][](0);
+        parked.flushBatch(dummies, empty, emptySib, emptySib);
+
+        // Cooling-off blocks unpark even with real proof
+        vm.expectRevert(ParkedSet.CoolingOffActive.selector);
+        parked.queueUnpark(tagA, unparkProof);
+
+        // After 24 months, park proof cannot be replayed for unparking, while real unpark proof succeeds
+        vm.warp(block.timestamp + 730 days);
+        vm.expectRevert(ParkedSet.InvalidProof.selector);
+        parked.queueUnpark(tagA, parkProof);
+
+        parked.queueUnpark(tagA, unparkProof);
+        assertEq(parked.pendingUnparkCount(), 1);
     }
 }

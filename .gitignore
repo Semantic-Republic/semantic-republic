@@ -10,3 +10,9 @@ circuits/fixtures-gen/node_modules/
 circuits/enrollment/node_modules/
 circuits/enrollment/build/
 contracts/local-demo/
+circuits/heartbeat/node_modules/
+circuits/heartbeat/build/
+circuits/parked/node_modules/
+circuits/parked/build/
+*.ptau
+*.zkey

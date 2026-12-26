@@ -1,4 +1,4 @@
-.PHONY: record-explorer fixtures check deps fmt build test conformance ensure-forge-std
+.PHONY: record-explorer fixtures check deps fmt build test conformance ensure-forge-std enrollment heartbeat parked circuits-test
 check: deps fmt build test conformance
 ensure-forge-std:
 	@test -f contracts/lib/forge-std/src/Test.sol || \
@@ -25,3 +25,17 @@ enrollment:
 	 && npx snarkjs zkey export verificationkey build/enrollment.zkey build/vkey.json && node gen.mjs
 record-explorer:
 	cd apps/record-explorer && npm ci --silent && npm test
+heartbeat:
+	cd circuits/heartbeat && npm ci --silent && mkdir -p build && circom src/heartbeat.circom --r1cs --wasm -l node_modules -l node_modules/circomlib/circuits -o build \
+	 && npx snarkjs groth16 setup build/heartbeat.r1cs $${PTAU:-$$HOME/cache/ptau/pot16.ptau} build/h0.zkey \
+	 && npx snarkjs zkey contribute build/h0.zkey build/heartbeat.zkey --name=test-only -e=sr-heartbeat-test-only-entropy \
+	 && npx snarkjs zkey export verificationkey build/heartbeat.zkey build/vkey.json && node gen.mjs
+parked:
+	cd circuits/parked && npm ci --silent && mkdir -p build && circom src/parked.circom --r1cs --wasm -l node_modules -l node_modules/circomlib/circuits -o build \
+	 && npx snarkjs groth16 setup build/parked.r1cs $${PTAU:-$$HOME/cache/ptau/pot13.ptau} build/p0.zkey \
+	 && npx snarkjs zkey contribute build/p0.zkey build/parked.zkey --name=test-only -e=sr-parked-test-only-entropy \
+	 && npx snarkjs zkey export verificationkey build/parked.zkey build/vkey.json && node gen.mjs
+circuits-test:
+	cd circuits/enrollment && npm ci --silent && npm test
+	cd circuits/heartbeat && npm ci --silent && npm test
+	cd circuits/parked && npm ci --silent && npm test

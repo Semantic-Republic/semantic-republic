@@ -45,9 +45,12 @@ continuity: `POARegistry`, `UpgradeGate`, `SafetyPause`,
 
 | Component | Spec / ADR | Status | Location |
 |---|---|---|---|
-| Enrollment circuit (circom draft) | §7.1; ADR-002 | Draft | `circuits/enrollment/src/enrollment.circom` |
-| Semaphore v4 fixtures (test proofs) | ADR-002 | Implemented | `circuits/fixtures-gen/`; fixtures under `contracts/test/fixtures/` |
-| Production enrollment verifier wiring | §7; ADR-002 | Specified | tests use a mock verifier |
+| Clean-room BN254 Groth16 verifier library | §7; ADR-002; ADR-006 | Implemented (dev setup) | `contracts/src/verifiers/Groth16BN254.sol` (Apache-2.0, EIP-196/197 precompiles, strict scalar-field checks) |
+| Enrollment circuit & Solidity verifier | §7.1; ADR-002; ADR-005 | Draft (dev Powers of Tau) | `circuits/enrollment/src/enrollment.circom`, `contracts/src/verifiers/Groth16EnrollmentVerifier.sol`, `EnrollmentGroth16Verifier.sol` |
+| Heartbeat circuit & Solidity verifier | §6.2; §7.2; ADR-002 | Draft (dev Powers of Tau) | `circuits/heartbeat/src/heartbeat.circom`, `contracts/src/verifiers/Groth16HeartbeatVerifier.sol`, `HeartbeatGroth16Verifier.sol` |
+| ParkedSet circuit & Solidity verifier | §4.8; Invariant 22; ADR-002 | Draft (dev Powers of Tau) | `circuits/parked/src/parked.circom`, `contracts/src/verifiers/Groth16ParkedVerifier.sol`, `ParkedGroth16Verifier.sol` |
+| Semaphore fixtures (test proofs) | ADR-002 | Implemented | `circuits/fixtures-gen/`; fixtures under `contracts/test/fixtures/` |
+| Production ceremony keys & audit | §7; ADR-002 | Specified | checked-in keys use local development Powers of Tau only; not production-ready |
 | Post-quantum STARK twin | §16.4; ADR-003 | Draft prototype | `circuits/pq-twin/run-prototype.sh` (Winterfell demo; not a product verifier) |
 | Dual-Proof Mode on-chain | §16; Invariant 33 | Specified | — |
 
@@ -88,7 +91,7 @@ continuity: `POARegistry`, `UpgradeGate`, `SafetyPause`,
 | `conformance/check_mapping.py` | Implemented | Checks invariant titles against `invariants.json` |
 | `conformance/check_core_fixity.py` | Implemented | Checks Enduring Core hash |
 | `conformance/test/InvariantConformance.t.sol` | Scaffold | 36 tests; each calls `vm.skip(true)`. Skips are **not** passes. |
-| `conformance/test/InvariantPartial.t.sol` | Partial | 21 tests (3 fuzz tests) that each check one part of an Invariant: 1, 2, 3, 6, 11, 14, 15, 16, 22 and 23. A passing partial check does **not** mean the Invariant is met; the named tests above stay skipped. See `conformance/README.md`. |
+| `conformance/test/InvariantPartial.t.sol` | Partial | 29 tests (3 fuzz tests), including real-proof Groth16 verifier checks for Enrollment, Heartbeat, and ParkedSet, that each check one part of an Invariant: 1, 2, 3, 5, 6, 11, 14, 15, 16, 21, 22, 23, 28, 29, and 30. A passing partial check does **not** mean the Invariant is met; the named tests above stay skipped. See `conformance/README.md`. |
 
 ## Reading order for newcomers
 
