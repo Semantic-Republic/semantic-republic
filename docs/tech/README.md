@@ -23,6 +23,7 @@ still record as `checklist.miss`.
 | [`architecture.md`](architecture.md) | Reference architecture — Open Record + vote engine |
 | [`open-record-spec.md`](open-record-spec.md) | Open Record permanent core |
 | [`checklist.yaml`](checklist.yaml) | Machine-readable launch checklist (DAG) |
+| [`../../tools/`](../../tools/README.md) | Launch-checklist verifier (gate 8) and seat inactivity check |
 | [`genesis-params.sample.yaml`](genesis-params.sample.yaml) | Sample genesis parameters (confirmed floors; fee cap deferred) |
 | [`event-registry.md`](event-registry.md) | Merged Civic Event type registry |
 | [`conformance-tests.md`](conformance-tests.md) | Conformance tests 1–44 |

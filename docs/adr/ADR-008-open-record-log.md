@@ -1,6 +1,6 @@
 # ADR-008: Open Record log structure
 
-Status: proposed.
+Status: accepted. Implemented in the Open Record prototype under `apps/record-explorer`.
 
 ## Problem
 Article OR requires an append-only, signed, chained record with inclusion receipts that a phone or browser
@@ -27,3 +27,10 @@ and has existing tooling and test vectors.
 - Off-the-shelf monitors and witnesses can watch the log.
 - SHA-256 is PQ-acceptable for collision resistance at this size; a Poseidon2 mirror tree may be added
   later if in-circuit proofs about the Record are needed.
+- The prototype in `apps/record-explorer` implements this structure: an RFC 9162 Merkle tree over
+  SHA-256 with 0x00 leaf and 0x01 node prefixes, a `prev` hash chain inside each entry, RFC 8785
+  canonical JSON, and hybrid Ed25519, ML-DSA-65, and SLH-DSA-SHA2-128s checkpoint signatures verified
+  through a pluggable `SignatureVerifier`. Inclusion and consistency proofs are checked locally in the
+  browser, and every `/search` hit carries its own inclusion receipt.
+- The prototype runs as a single node with test-only keys. Production mirrors, multi-chain anchoring,
+  and the second independent implementation remain open.

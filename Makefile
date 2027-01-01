@@ -15,6 +15,8 @@ test:
 conformance: ensure-forge-std
 	python3 conformance/check_mapping.py
 	python3 conformance/check_core_fixity.py
+	python3 tools/launch_checklist_verify.py --self-test
+	python3 tools/seat_inactivity_check.py --self-test
 	cd conformance && forge test -vv
 fixtures:
 	cd circuits/fixtures-gen && npm ci --silent && node gen.mjs

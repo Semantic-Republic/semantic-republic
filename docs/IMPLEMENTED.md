@@ -61,9 +61,9 @@ continuity: `POARegistry`, `UpgradeGate`, `SafetyPause`,
 |---|---|---|---|
 | Open Record explorer (mock) | Article V; `docs/spec/open-record.md` | Implemented (prototype) | `apps/record-explorer/` |
 | Wallet SDK (minimal) | §14.1 | Implemented (dev prototype) | `wallet-sdk/` (Semaphore v4 identity/storage, scoped nullifiers, live action proofs, Enrollment/Heartbeat proof helpers using dev Powers of Tau keys) |
-| Launch ceremony / genesis tooling | `docs/tech/checklist.yaml` | Specified | checklist and sample params only |
+| Launch ceremony / genesis tooling | `docs/tech/checklist.yaml` | Partial | checklist and sample params; `tools/launch_checklist_verify.py` checks the checklist DAG, gate evidence, prerequisites, and signing, anchoring, pilot, merge, and ratification readiness (gate 8); `tools/seat_inactivity_check.py` reports seats past the confirmed 90-day inactivity window (Decision 16). The Founder sunset event fields and remedy path remain unconfirmed |
 | Swappable voting engine & Token-MACI | F-R.16; CS.5; Decision 5 | Implemented (contracts, Circom circuits & SDK) | `VotingEngineRegistry.sol`, `SemaphoreVotingAdapter.sol`, `TokenMaciVotingEngine.sol`, `Groth16MaciVerifier.sol`, `circuits/maci/` (`maci_process_messages.circom`, `maci_tally.circom`), `contracts/test/TokenMaciGroth16E2E.t.sol`, `wallet-sdk/src/maci.ts`, and [docs/token-maci-voting.md](token-maci-voting.md) (public Powers of Tau ceremony and threshold tally DKG remain separate milestones) |
-| Local enroll → heartbeat → vote demo | §5; §6; §15 | Implemented (local Anvil) | `wallet-sdk/src/demo.ts` (`npm run demo:e2e`), `contracts/script/WalletDemo.s.sol` (real dev Groth16 verifiers + live Semaphore v4 `ActionNullifiers` voting + Open Record verification; full receipt-free Token-MACI tallying engine remains a separate milestone) |
+| Local enroll → heartbeat → vote demo | §5; §6; §15 | Implemented (local Anvil) | `wallet-sdk/src/demo.ts` (`npm run demo:e2e`), `contracts/script/WalletDemo.s.sol` (real dev Groth16 verifiers + live Semaphore v4 `ActionNullifiers` voting + Open Record verification; the receipt-free Token-MACI engine is exercised separately by `contracts/test/TokenMaciGroth16E2E.t.sol`) |
 
 ## Open Record core (`apps/record-explorer/`)
 
@@ -94,7 +94,7 @@ continuity: `POARegistry`, `UpgradeGate`, `SafetyPause`,
 | `conformance/check_mapping.py` | Implemented | Checks invariant titles against `invariants.json` |
 | `conformance/check_core_fixity.py` | Implemented | Checks Enduring Core hash |
 | `conformance/test/InvariantConformance.t.sol` | Scaffold | 36 tests; each calls `vm.skip(true)`. Skips are **not** passes. |
-| `conformance/test/InvariantPartial*.t.sol` | Partial | 55 tests (11 fuzz tests) across `InvariantPartial.t.sol` (29), `InvariantPartialCrypto.t.sol` (12), and `InvariantPartialGovernance.t.sol` (14), exercising all 14 §4 contracts, the BN254 Groth16 verifiers (Enrollment, Heartbeat, ParkedSet), and the Semaphore verifier across 25 of 36 Invariants (1, 2, 3, 4, 5, 6, 7, 10, 11, 14, 15, 16, 20, 21, 22, 23, 24, 27, 28, 29, 30, 32, 34, 35, and 36). The remaining 11 Invariants (8, 9, 12, 13, 17, 18, 19, 25, 26, 31, and 33) remain outside current on-chain scope. A passing partial check does **not** mean the Invariant is met; all 36 named placeholders stay skipped. See `conformance/README.md`. |
+| `conformance/test/InvariantPartial*.t.sol` | Partial | 61 tests (11 fuzz tests) across `InvariantPartial.t.sol` (29), `InvariantPartialCrypto.t.sol` (12), `InvariantPartialGovernance.t.sol` (14), and `InvariantPartialVoting.t.sol` (6), exercising all 14 §4 contracts, the Token-MACI and Semaphore voting engines, the BN254 Groth16 verifiers (Enrollment, Heartbeat, ParkedSet, MACI), and the Semaphore verifier across 27 of 36 Invariants (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 15, 16, 20, 21, 22, 23, 24, 27, 28, 29, 30, 32, 34, 35, and 36). The remaining 9 Invariants (12, 13, 17, 18, 19, 25, 26, 31, and 33) remain outside current on-chain scope. A passing partial check does **not** mean the Invariant is met; all 36 named placeholders stay skipped. See `conformance/README.md`. |
 
 ## Reading order for newcomers
 

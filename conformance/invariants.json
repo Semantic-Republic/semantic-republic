@@ -52,14 +52,26 @@
     {
       "id": 8,
       "title": "Ballots are secret and receipt-free",
-      "status": "pending",
-      "tests": []
+      "status": "partial",
+      "tests": [
+        "conformance/test/InvariantPartialVoting.t.sol:test_Invariant08_partial_tokenMaciEngineDeclaresReceiptFreeAndSemaphoreAdapterDoesNot",
+        "conformance/test/InvariantPartialVoting.t.sol:test_Invariant08_partial_voteAndKeyChangeMessagesShareOneIndistinguishableOnChainShape",
+        "conformance/test/InvariantPartialVoting.t.sol:test_Invariant08_partial_laterBallotOverridesCoercedVoteInVerifiedTally",
+        "contracts/test/TokenMaciGroth16E2E.t.sol:test_RealGroth16CoercionResistanceEndToEnd",
+        "contracts/test/TokenMaciVotingEngine.t.sol:test_FullLifecycleWithKeyChangeAntiCoercionAndBatchTally"
+      ]
     },
     {
       "id": 9,
       "title": "Counts are verifiable",
-      "status": "pending",
-      "tests": []
+      "status": "partial",
+      "tests": [
+        "conformance/test/InvariantPartialVoting.t.sol:test_Invariant09_partial_tallyRequiresFullProcessingAndValidProof",
+        "conformance/test/InvariantPartialVoting.t.sol:test_Invariant09_partial_tallyAndProcessingAreBoundToOnChainMessageRoot",
+        "conformance/test/InvariantPartialVoting.t.sol:test_Invariant09_partial_finalTallyIsPublicAndStalledCoordinatorCannotFinalizeLate",
+        "contracts/test/TokenMaciGroth16E2E.t.sol:test_RealGroth16RejectsTamperedProofAndTamperedSignals",
+        "contracts/test/TokenMaciVotingEngine.t.sol:test_InvalidProofsAndTamperedSignalsRevert"
+      ]
     },
     {
       "id": 10,

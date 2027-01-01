@@ -9,7 +9,7 @@ Supports EA.3.2 (Invariants) and EA.5.2 (conformance).
 | Mapping | `python3 conformance/check_mapping.py` | Every Invariant in the Charter list (EA.3.2) appears in `invariants.json` and has a named test `test_InvariantNN_`. |
 | Enduring Core fixity | `python3 conformance/check_core_fixity.py` | Preamble / Article I hash matches `enduring-core.sha256`. |
 | Named Invariant tests | `cd conformance && forge test -vv` | `test/InvariantConformance.t.sol` has one named test per Invariant. **All 36 call `vm.skip(true)`**, because no Invariant can be tested in full with the components in this repository yet. |
-| Partial checks | `cd conformance && forge test -vv` | 55 tests (11 fuzz tests) across `test/InvariantPartial.t.sol` (29), `test/InvariantPartialCrypto.t.sol` (12), and `test/InvariantPartialGovernance.t.sol` (14). Each checks one part of an Invariant against the 14 implemented §4 contracts, the BN254 Groth16 verifiers (`Groth16EnrollmentVerifier`, `Groth16HeartbeatVerifier`, `Groth16ParkedVerifier`), and the Semaphore verifier. |
+| Partial checks | `cd conformance && forge test -vv` | 61 tests (11 fuzz tests) across `test/InvariantPartial.t.sol` (29), `test/InvariantPartialCrypto.t.sol` (12), `test/InvariantPartialGovernance.t.sol` (14), and `test/InvariantPartialVoting.t.sol` (6). Each checks one part of an Invariant against the 14 implemented §4 contracts, the swappable voting engines (`TokenMaciVotingEngine` and `SemaphoreVotingAdapter`), the BN254 Groth16 verifiers (`Groth16EnrollmentVerifier`, `Groth16HeartbeatVerifier`, `Groth16ParkedVerifier`, and `Groth16MaciVerifier`), and the Semaphore verifier. |
 
 Or from the repo root: `make conformance` (needs `contracts/lib/forge-std` and the contract npm dependencies; see `QUICKSTART.md`).
 
@@ -25,7 +25,7 @@ as a placeholder and skipped. A skipped stub:
 Do not remove `vm.skip(true)` to force a green pass. Implement the check, then
 delete the skip.
 
-## Partial checks (25 of 36 Invariants)
+## Partial checks (27 of 36 Invariants)
 
 A partial check tests one part of an Invariant. Its name contains `partial` and
 says which part it covers, and its comment lists what it does not cover. **A
@@ -41,6 +41,8 @@ test stays skipped until the whole Invariant can be tested.
 | 5 Only power is named | 2 | `POARegistry` requires at least two distinct authorized verifiers, rejects duplicate or unknown verifiers, rejects expired or unscoped delegates, and blocks delegates from principal-only actions. | Off-chain Service Name isolation and Freeholder-path PII scanning across APIs and the Open Record. |
 | 6 Freeholders are anonymous | 4 | Events of `EnrollmentGate`, `DistrictGroups`, `UniquenessSet`, `HeartbeatGate`, and `ParkedSet` carry no identity commitment, DUN, nullifier, or park tag; none of the 14 implemented contracts answers member-listing calls. | Semaphore `MembersAdded` events (public group data by design); transaction calldata; the Open Record; public APIs. |
 | 7 No unmasking | 1 | `EnrollmentGate` enforces batching delay before inserting into `DistrictGroups`; real `Groth16HeartbeatVerifier` proofs across epochs produce distinct, unlinkable nullifiers and active commitments that never equal the enrolled commitment. | Network, mempool, and RPC correlation; full off-chain red-team linkage tests. |
+| 8 Ballots are secret and receipt-free | 3 | `TokenMaciVotingEngine` declares itself receipt-free while the direct `SemaphoreVotingAdapter` does not; every published message, whether a vote or a key change, uses the same entry point and the same fixed 10-word ciphertext shape, and `MessagePublished` logs only the index, ephemeral key, ciphertext, and new root; the engine exposes no per-voter ballot, receipt, or vote-choice view; in the checked-in coercion-resistance fixture, verified with real BN254 Groth16 proofs, a later ballot overrides a coerced earlier vote (2 For, 0 Against). | Cryptographic receipt-freeness and ciphertext indistinguishability analysis; hybrid ML-KEM encryption; the 5-of-7 threshold tally committee (a single coordinator key is used today); wallet-side key storage. |
+| 9 Counts are verifiable | 3 | `finalizeTally` publishes a tally only after every encrypted message is processed and only with a valid Groth16 tally proof bound to the on-chain message root, coordinator key hash, and final state root; tampered proofs, forged totals, skipped batches, and mismatched roots are rejected; the finalized tally is publicly readable by any address and conserves votes; any observer can mark a poll timed out when the coordinator stalls past the tally deadline. | An independent second re-tally implementation; tally committee threshold replacement; publication of tally data on the Open Record. |
 | 10 Collect the least, keep it the shortest, publish only aggregates above the floor | 2 | `ParkedSet` enforces at least 20 dummy commitments per batch, suppresses counts below the 100-member band (reporting 0), and reports rounded multiples of 100 above the floor; retired roots in `AttesterRegistry` expire after `rootWindow`. | Off-chain data inventory, retention schedules, and aggregate floor suppression across civic signals and Open Record exports. |
 | 11 No single gatekeeper | 3 | After one Attester network is suspended or revoked, enrollment continues through another network using real Enrollment Circuit proofs; a single Death Oracle cannot suspend a tag, and removing one of three Death Oracles leaves the remaining two able to submit a 2-of-3 match. | Removal of an OPRF node; vendors; government identity. |
 | 14 The Republic never holds the money | 2 (shared with 15/16) | None of the 14 implemented contracts accepts or holds ETH. | External custodians and release confirmations. |
@@ -60,15 +62,13 @@ test stays skipped until the whole Invariant can be tested.
 | 35 Ballots are unlinkable to identity | 1 | The same credential acting in two scopes via real Semaphore proofs produces distinct, unlinkable nullifiers; `ActionRecorded` events never contain the identity commitment. | Ballot Token claim-to-cast unlinkability and tally committee red-team linkage tests. |
 | 36 No single point of failure in voting | 1 | Any unprivileged EOA can directly submit `EnrollmentGate.enroll`, `ParkedSet.queuePark`, and `ActionNullifiers.act` with no relayer allowlist or paymaster gate, and removing one Death Oracle does not disrupt actions or enrollment. | L2-to-Standby-Chain migration, Gas Reserve failover, tally committee threshold replacement, and client distribution failover. |
 
-## Invariants outside current on-chain scope (11 of 36)
+## Invariants outside current on-chain scope (9 of 36)
 
-These 11 Invariants depend on components not yet built on-chain or on legal,
+These 9 Invariants depend on components not yet built on-chain or on legal,
 editorial, or off-chain operational rules. None has a partial contract check:
 
 | Invariant | Why outside current on-chain scope |
 |---|---|
-| 8 Ballots are secret and receipt-free | Requires ballot casting, encrypted ballots, coercion-resistant re-voting override, and receipt-free tally contracts (not yet built). |
-| 9 Counts are verifiable | Requires ballot tally and public count-verification contracts (not yet built). |
 | 12 No payment conditioned on an official's act | Requires disbursement, bounty, and conditional-trigger contracts (not yet built). |
 | 13 No Republic value to covered persons or to any political arm | Requires disbursement contracts, a Covered Person Registry, and a political-arm registry (not yet built). |
 | 17 Clean Vote | Requires Idea Token, Lawful Path, and Enactment Oracle contracts (not yet built). |
