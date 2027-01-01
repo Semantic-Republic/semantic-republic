@@ -36,6 +36,8 @@ Then open http://localhost:8787 and search the record. Each result shows whether
 
 Read the [Founding Charter](docs/FOUNDING-CHARTER.md) and test its rules against the code. To contribute, open an issue or a pull request as described in [CONTRIBUTING.md](CONTRIBUTING.md). Report suspected vulnerabilities privately, as [SECURITY.md](SECURITY.md) describes.
 
+Counsel, cryptographers, auditors, and civic organizers can find the review work open to each craft in the [Call for Reviewers and Stewards](docs/CALL-FOR-REVIEWERS.md).
+
 This repository is an implementation of the citizen credential system specified in
 `docs/charter/semantic-republic-spec-credential.md`. The Founding Charter,
 `docs/FOUNDING-CHARTER.md`, is the canonical text; every rule in code yields to it.

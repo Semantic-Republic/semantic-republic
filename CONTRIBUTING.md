@@ -8,6 +8,8 @@ The Founding Charter in `docs/FOUNDING-CHARTER.md` is the canonical text. Every 
 
 ## How to contribute
 
+For review questions by craft, see the [Call for Reviewers and Stewards](docs/CALL-FOR-REVIEWERS.md).
+
 1. Open an issue describing the change, or reference an existing issue.
 2. Fork the repository and work on a branch.
 3. Keep commits focused. Prefer small, reviewable changes.
