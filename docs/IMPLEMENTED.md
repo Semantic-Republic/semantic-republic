@@ -61,6 +61,7 @@ continuity: `POARegistry`, `UpgradeGate`, `SafetyPause`,
 | Open Record explorer (mock) | Article V; `docs/spec/open-record.md` | Implemented (prototype) | `apps/record-explorer/` |
 | Wallet SDK (minimal) | §14.1 | Implemented (dev prototype) | `wallet-sdk/` (Semaphore v4 identity/storage, scoped nullifiers, live action proofs, Enrollment/Heartbeat proof helpers using dev Powers of Tau keys) |
 | Launch ceremony / genesis tooling | `docs/tech/checklist.yaml` | Specified | checklist and sample params only |
+| Swappable voting engine & Token-MACI | F-R.16; CS.5; Decision 5 | Implemented (contracts & SDK) | `VotingEngineRegistry.sol`, `SemaphoreVotingAdapter.sol`, `TokenMaciVotingEngine.sol`, `Groth16MaciVerifier.sol`, `wallet-sdk/src/maci.ts`, and [docs/token-maci-voting.md](token-maci-voting.md) (production tally circuits and public Powers of Tau ceremony remain separate milestones) |
 | Local enroll → heartbeat → vote demo | §5; §6; §15 | Implemented (local Anvil) | `wallet-sdk/src/demo.ts` (`npm run demo:e2e`), `contracts/script/WalletDemo.s.sol` (real dev Groth16 verifiers + live Semaphore v4 `ActionNullifiers` voting + Open Record verification; full receipt-free Token-MACI tallying engine remains a separate milestone) |
 
 ## Open Record core (`apps/record-explorer/`)

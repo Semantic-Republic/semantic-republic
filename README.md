@@ -7,7 +7,7 @@ Promises made in public can be edited, buried or forgotten. The Charter's answer
 ## What works today
 
 - **Open Record explorer (prototype).** A local web page that shows a hash-chained log of mock Civic Events. The browser checks each result's inclusion receipt and signatures itself, and shows a **Verified** badge only when every check passes.
-- **Credential contracts.** All 14 Solidity contracts covering enrollment, district groups, heartbeats, action nullifiers, revocations, parked sets, POA registry, safety pause, upgrade gate, and checkpoints, plus clean-room Apache-2.0 BN254 Groth16 verifiers (dev Powers of Tau keys).
+- **Credential and voting contracts.** All 14 core Solidity contracts covering enrollment, district groups, heartbeats, action nullifiers, revocations, parked sets, POA registry, safety pause, upgrade gate, and checkpoints, plus clean-room Apache-2.0 BN254 Groth16 verifiers (dev Powers of Tau keys) and a swappable voting engine layer (`VotingEngineRegistry`, `SemaphoreVotingAdapter`, receipt-free `TokenMaciVotingEngine`, and `Groth16MaciVerifier`; see [docs/token-maci-voting.md](docs/token-maci-voting.md)).
 - **Minimal Wallet SDK and local end-to-end demo.** `wallet-sdk/` implements citizen identity storage, scoped action nullifiers, live Semaphore v4 action proofs, and a runnable local Anvil `enroll -> heartbeat -> vote` walkthrough (`cd wallet-sdk && npm run demo:e2e`) verified against the Open Record explorer.
 - **Conformance checks.** Scripts that check the Invariant titles and the hash of the Charter's Enduring Core.
 
@@ -15,7 +15,7 @@ Promises made in public can be edited, buried or forgotten. The Charter's answer
 
 - The explorer's events are mock events, and all of its signatures use test-only keys.
 - Nothing is deployed, and the code has not been audited.
-- Enrollment, Heartbeat, and ParkedSet verifying keys and fixtures come from a local development Powers of Tau setup only (not a production ceremony). The local `enroll -> heartbeat -> vote` demo uses `ActionNullifiers` for one-citizen-one-action voting; the full receipt-free Token-MACI tallying engine and post-quantum Dual-Proof Mode remain separate milestones.
+- Enrollment, Heartbeat, and ParkedSet verifying keys and fixtures come from a local development Powers of Tau setup only (not a production ceremony). The local `enroll -> heartbeat -> vote` demo uses `ActionNullifiers` for one-citizen-one-action voting; production Circom/STARK tally circuits, a public Powers of Tau ceremony for `Groth16MaciVerifier`, threshold committee DKG, and post-quantum Dual-Proof Mode remain separate milestones.
 - None of the Charter's 36 Invariants can be tested in full yet. Their 36 named tests are skipped, and a skip is not a pass. Another 16 tests check parts of eight Invariants.
 
 ## Try it yourself
@@ -52,6 +52,7 @@ specified) and [`docs/GLOSSARY.md`](docs/GLOSSARY.md).
 | `docs/FOUNDING-CHARTER.md` | The Founding Charter (canonical, consolidated text) |
 | `docs/charter/` | Individual Charter articles and appendices, legal analysis and technical specification |
 | `docs/adr/` | Architecture decision records |
+| `docs/token-maci-voting.md` | Swappable voting engine registry and receipt-free Token-MACI architecture |
 | `docs/registers/` | Living registers kept outside the Charter text |
 | `docs/IMPLEMENTED.md` | Implemented versus specified status map |
 | `docs/GLOSSARY.md` | Short newcomer glossary |
