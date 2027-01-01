@@ -16,3 +16,5 @@ circuits/parked/node_modules/
 circuits/parked/build/
 *.ptau
 *.zkey
+wallet-sdk/node_modules/
+wallet-sdk/dist/

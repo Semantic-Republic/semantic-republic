@@ -1,4 +1,4 @@
-.PHONY: record-explorer fixtures check deps fmt build test conformance ensure-forge-std enrollment heartbeat parked circuits-test
+.PHONY: record-explorer wallet-sdk demo-e2e fixtures check deps fmt build test conformance ensure-forge-std enrollment heartbeat parked circuits-test
 check: deps fmt build test conformance
 ensure-forge-std:
 	@test -f contracts/lib/forge-std/src/Test.sol || \
@@ -39,3 +39,9 @@ circuits-test:
 	cd circuits/enrollment && npm ci --silent && npm test
 	cd circuits/heartbeat && npm ci --silent && npm test
 	cd circuits/parked && npm ci --silent && npm test
+wallet-sdk:
+	cd apps/record-explorer && npm ci --silent && npm run build
+	cd wallet-sdk && npm ci --silent && npm test
+demo-e2e:
+	cd apps/record-explorer && npm ci --silent && npm run build
+	cd wallet-sdk && npm ci --silent && npm run demo:e2e

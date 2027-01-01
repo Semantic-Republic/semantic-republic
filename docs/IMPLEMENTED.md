@@ -59,9 +59,9 @@ continuity: `POARegistry`, `UpgradeGate`, `SafetyPause`,
 | Component | Spec | Status | Location |
 |---|---|---|---|
 | Open Record explorer (mock) | Article V; `docs/spec/open-record.md` | Implemented (prototype) | `apps/record-explorer/` |
-| Wallet SDK | §14.1 | Specified | planned path `wallet-sdk/`; not in this repository |
+| Wallet SDK (minimal) | §14.1 | Implemented (dev prototype) | `wallet-sdk/` (Semaphore v4 identity/storage, scoped nullifiers, live action proofs, Enrollment/Heartbeat proof helpers using dev Powers of Tau keys) |
 | Launch ceremony / genesis tooling | `docs/tech/checklist.yaml` | Specified | checklist and sample params only |
-| Full enroll → heartbeat → vote path | §5; §15 | Specified | no end-to-end runnable demo yet |
+| Local enroll → heartbeat → vote demo | §5; §6; §15 | Implemented (local Anvil) | `wallet-sdk/src/demo.ts` (`npm run demo:e2e`), `contracts/script/WalletDemo.s.sol` (real dev Groth16 verifiers + live Semaphore v4 `ActionNullifiers` voting + Open Record verification; full receipt-free Token-MACI tallying engine remains a separate milestone) |
 
 ## Open Record core (`apps/record-explorer/`)
 

@@ -7,14 +7,15 @@ Promises made in public can be edited, buried or forgotten. The Charter's answer
 ## What works today
 
 - **Open Record explorer (prototype).** A local web page that shows a hash-chained log of mock Civic Events. The browser checks each result's inclusion receipt and signatures itself, and shows a **Verified** badge only when every check passes.
-- **Credential contracts.** Seven Solidity contracts, including the attester registry, uniqueness set and enrollment gate, with passing tests.
+- **Credential contracts.** All 14 Solidity contracts covering enrollment, district groups, heartbeats, action nullifiers, revocations, parked sets, POA registry, safety pause, upgrade gate, and checkpoints, plus clean-room Apache-2.0 BN254 Groth16 verifiers (dev Powers of Tau keys).
+- **Minimal Wallet SDK and local end-to-end demo.** `wallet-sdk/` implements citizen identity storage, scoped action nullifiers, live Semaphore v4 action proofs, and a runnable local Anvil `enroll -> heartbeat -> vote` walkthrough (`cd wallet-sdk && npm run demo:e2e`) verified against the Open Record explorer.
 - **Conformance checks.** Scripts that check the Invariant titles and the hash of the Charter's Enduring Core.
 
 ## What is not ready yet
 
 - The explorer's events are mock events, and all of its signatures use test-only keys.
 - Nothing is deployed, and the code has not been audited.
-- Enrollment proofs come from a circuit that is not production-ready, and some of the enrollment tests use a mock verifier. The wallet SDK and a full path from enrollment to voting are specified but not built.
+- Enrollment, Heartbeat, and ParkedSet verifying keys and fixtures come from a local development Powers of Tau setup only (not a production ceremony). The local `enroll -> heartbeat -> vote` demo uses `ActionNullifiers` for one-citizen-one-action voting; the full receipt-free Token-MACI tallying engine and post-quantum Dual-Proof Mode remain separate milestones.
 - None of the Charter's 36 Invariants can be tested in full yet. Their 36 named tests are skipped, and a skip is not a pass. Another 16 tests check parts of eight Invariants.
 
 ## Try it yourself
@@ -55,6 +56,7 @@ specified) and [`docs/GLOSSARY.md`](docs/GLOSSARY.md).
 | `contracts/` | Foundry project (Solidity); `forge-std` v1.17.0 vendored under `lib/` |
 | `circuits/` | Enrollment circuit draft and PQ prototype (see `circuits/README.md`) |
 | `conformance/` | Conformance Suite: mapping checks, one scaffold test per Invariant, and partial checks for eight Invariants (EA.3.2) |
+| `wallet-sdk/` | Minimal TypeScript Wallet SDK and runnable local `enroll -> heartbeat -> vote` Anvil demo |
 | `apps/record-explorer/` | Prototype Open Record explorer |
 | `.devcontainer/` | Pinned build environment |
 

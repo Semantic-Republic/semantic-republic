@@ -59,3 +59,22 @@ jobs:
           circom --version
       - name: Run circuit compilation, witness, and proof tests
         run: make circuits-test
+  wallet-sdk:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: wallet-sdk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.8.5
+      - name: Install contract dependencies for the Anvil end-to-end test
+        run: cd ../contracts && npm ci
+      - name: Build Open Record explorer for end-to-end verification
+        run: cd ../apps/record-explorer && npm ci && npm run build
+      - run: npm ci
+      - run: npm test
