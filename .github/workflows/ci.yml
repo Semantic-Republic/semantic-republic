@@ -57,7 +57,7 @@ jobs:
           curl -fsSL -L https://github.com/iden3/circom/releases/download/v2.2.2/circom-linux-amd64 -o /usr/local/bin/circom
           chmod +x /usr/local/bin/circom
           circom --version
-      - name: Run circuit compilation, witness, and proof tests
+      - name: Run circuit compilation, witness, proof, and ceremony harness tests
         run: make circuits-test
   wallet-sdk:
     runs-on: ubuntu-24.04

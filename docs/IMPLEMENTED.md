@@ -50,7 +50,8 @@ continuity: `POARegistry`, `UpgradeGate`, `SafetyPause`,
 | Heartbeat circuit & Solidity verifier | §6.2; §7.2; ADR-002 | Draft (dev Powers of Tau) | `circuits/heartbeat/src/heartbeat.circom`, `contracts/src/verifiers/Groth16HeartbeatVerifier.sol`, `HeartbeatGroth16Verifier.sol` |
 | ParkedSet circuit & Solidity verifier | §4.8; Invariant 22; ADR-002 | Draft (dev Powers of Tau) | `circuits/parked/src/parked.circom`, `contracts/src/verifiers/Groth16ParkedVerifier.sol`, `ParkedGroth16Verifier.sol` |
 | Semaphore fixtures (test proofs) | ADR-002 | Implemented | `circuits/fixtures-gen/`; fixtures under `contracts/test/fixtures/` |
-| Production ceremony keys & audit | §7; ADR-002 | Specified | checked-in keys use local development Powers of Tau only; not production-ready |
+| Powers of Tau & Phase-2 ceremony harness | §7; ADR-002 | Implemented (tooling) | `circuits/ceremony/` (`sr-ceremony` CLI, standalone transcript verifier, Apache-2.0 `Groth16BN254` VK exporter, Open Record attestation builder) and [docs/ceremony.md](ceremony.md) |
+| Production ceremony keys & audit | §7; ADR-002 | Specified | checked-in keys use local development Powers of Tau only; public multi-party execution and independent audit remain required before pilot |
 | Post-quantum STARK twin | §16.4; ADR-003 | Draft prototype | `circuits/pq-twin/run-prototype.sh` (Winterfell demo; not a product verifier) |
 | Dual-Proof Mode on-chain | §16; Invariant 33 | Specified | — |
 

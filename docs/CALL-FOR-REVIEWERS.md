@@ -60,7 +60,7 @@ The development circuits and their keys are ready for close examination, and sev
 
 ### Public Powers of Tau ceremony
 
-- Design a public multi-party ceremony that produces Powers of Tau parameters and circuit-specific keys for the three Groth16 circuits, with a published transcript that anyone can verify. The current keys come from a local development setup.
+- Audit and participate in the public multi-party Powers of Tau and Phase-2 ceremony harness in [`circuits/ceremony/`](../circuits/ceremony/) (see [ceremony guide](ceremony.md)), which covers all five BN254 Groth16 circuits (`enrollment`, `heartbeat`, `parked`, `maci_process_messages`, and `maci_tally`) with standalone transcript verification and Open Record anchoring. The current checked-in keys remain local development artifacts.
 - Propose how participants contribute, how the final beacon is chosen, and how the resulting keys are published and installed. Compare this approach with the universal-setup systems also named in Section 7 of the Credential Specification.
 
 ### Swappable receipt-free voting engine

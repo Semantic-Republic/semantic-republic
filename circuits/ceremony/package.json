@@ -1,0 +1,18 @@
+{
+  "name": "semantic-republic-ceremony",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Reproducible Powers of Tau and Phase-2 Groth16 ceremony harness and standalone transcript verifier for Semantic Republic BN254 circuits.",
+  "bin": {
+    "sr-ceremony": "./src/cli.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/ceremony.test.mjs"
+  },
+  "dependencies": {
+    "snarkjs": "0.7.5",
+    "circomlib": "2.0.5"
+  }
+}

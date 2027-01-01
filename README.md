@@ -53,6 +53,7 @@ specified) and [`docs/GLOSSARY.md`](docs/GLOSSARY.md).
 | `docs/charter/` | Individual Charter articles and appendices, legal analysis and technical specification |
 | `docs/adr/` | Architecture decision records |
 | `docs/token-maci-voting.md` | Swappable voting engine registry and receipt-free Token-MACI architecture |
+| `docs/ceremony.md` | Public Powers of Tau and Phase-2 Groth16 ceremony harness and verification guide |
 | `docs/registers/` | Living registers kept outside the Charter text |
 | `docs/IMPLEMENTED.md` | Implemented versus specified status map |
 | `docs/GLOSSARY.md` | Short newcomer glossary |

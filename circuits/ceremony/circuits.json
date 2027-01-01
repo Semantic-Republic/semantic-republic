@@ -1,0 +1,102 @@
+{
+  "schema": "semantic-republic.ceremony.manifest",
+  "curve": "bn128",
+  "ppot": {
+    "name": "Perpetual Powers of Tau (Hermez / PSE)",
+    "notes": "Public BN254 Phase-1 ceremony transcripts. Always verify any downloaded .ptau file locally with 'sr-ceremony phase1-verify' (snarkjs powersoftau verify) and pin its SHA-256 digest before running phase2-init.",
+    "references": {
+      "13": {
+        "power": 13,
+        "maxConstraints": 8192,
+        "url": "https://storage.googleapis.com/zkevm/ptau/powersOfTau28_hez_final_13.ptau"
+      },
+      "15": {
+        "power": 15,
+        "maxConstraints": 32768,
+        "url": "https://storage.googleapis.com/zkevm/ptau/powersOfTau28_hez_final_15.ptau"
+      },
+      "16": {
+        "power": 16,
+        "maxConstraints": 65536,
+        "url": "https://storage.googleapis.com/zkevm/ptau/powersOfTau28_hez_final_16.ptau"
+      },
+      "17": {
+        "power": 17,
+        "maxConstraints": 131072,
+        "url": "https://storage.googleapis.com/zkevm/ptau/powersOfTau28_hez_final_17.ptau"
+      },
+      "18": {
+        "power": 18,
+        "maxConstraints": 262144,
+        "url": "https://storage.googleapis.com/zkevm/ptau/powersOfTau28_hez_final_18.ptau"
+      }
+    }
+  },
+  "circuits": [
+    {
+      "id": "enrollment",
+      "description": "Freeholder district enrollment circuit (Attester LeanIMT depth 10, DUN binding, identity commitment)",
+      "packageDir": "circuits/enrollment",
+      "entryPoint": "circuits/enrollment/src/enrollment.circom",
+      "circomFlags": [],
+      "minPower": 15,
+      "expectedPublicSignals": 5,
+      "expectedConstraintsApprox": 19566,
+      "verifierContract": "contracts/src/verifiers/EnrollmentGroth16Verifier.sol",
+      "adapterContract": "contracts/src/verifiers/Groth16EnrollmentVerifier.sol",
+      "vkLibraryName": "EnrollmentVerifyingKey"
+    },
+    {
+      "id": "heartbeat",
+      "description": "Quarterly Proof-of-Life heartbeat circuit (Enrolled LeanIMT depth 20, 2-of-N Death Oracle no-match attestations)",
+      "packageDir": "circuits/heartbeat",
+      "entryPoint": "circuits/heartbeat/src/heartbeat.circom",
+      "circomFlags": [],
+      "minPower": 16,
+      "expectedPublicSignals": 7,
+      "expectedConstraintsApprox": 49961,
+      "verifierContract": "contracts/src/verifiers/HeartbeatGroth16Verifier.sol",
+      "adapterContract": "contracts/src/verifiers/Groth16HeartbeatVerifier.sol",
+      "vkLibraryName": "HeartbeatVerifyingKey"
+    },
+    {
+      "id": "parked",
+      "description": "Self-park and un-park action circuit with domain-separated action types",
+      "packageDir": "circuits/parked",
+      "entryPoint": "circuits/parked/src/parked.circom",
+      "circomFlags": [],
+      "minPower": 13,
+      "expectedPublicSignals": 2,
+      "expectedConstraintsApprox": 5932,
+      "verifierContract": "contracts/src/verifiers/ParkedGroth16Verifier.sol",
+      "adapterContract": "contracts/src/verifiers/Groth16ParkedVerifier.sol",
+      "vkLibraryName": "ParkedVerifyingKey"
+    },
+    {
+      "id": "maci_process_messages",
+      "description": "Receipt-free Token-MACI reverse-order batch message processing circuit",
+      "packageDir": "circuits/maci",
+      "entryPoint": "circuits/maci/src/maci_process_messages.circom",
+      "circomFlags": ["--O2"],
+      "minPower": 17,
+      "expectedPublicSignals": 8,
+      "expectedConstraintsApprox": 77596,
+      "verifierContract": "contracts/src/verifiers/Groth16MaciVerifier.sol",
+      "adapterContract": "contracts/src/verifiers/Groth16MaciVerifier.sol",
+      "vkLibraryName": "MaciProcessMessagesVerifyingKey"
+    },
+    {
+      "id": "maci_tally",
+      "description": "Receipt-free Token-MACI LeanIMT state-root reconstruction and vote-conservation tally circuit",
+      "packageDir": "circuits/maci",
+      "entryPoint": "circuits/maci/src/maci_tally.circom",
+      "circomFlags": ["--O2"],
+      "minPower": 15,
+      "expectedPublicSignals": 9,
+      "expectedConstraintsApprox": 24480,
+      "verifierContract": "contracts/src/verifiers/Groth16MaciVerifier.sol",
+      "adapterContract": "contracts/src/verifiers/Groth16MaciVerifier.sol",
+      "vkLibraryName": "MaciTallyVerifyingKey"
+    }
+  ]
+}

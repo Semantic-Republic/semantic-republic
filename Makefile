@@ -1,4 +1,4 @@
-.PHONY: record-explorer wallet-sdk demo-e2e fixtures check deps fmt build test conformance ensure-forge-std enrollment heartbeat parked maci circuits-test
+.PHONY: record-explorer wallet-sdk demo-e2e fixtures check deps fmt build test conformance ensure-forge-std enrollment heartbeat parked maci ceremony-test circuits-test
 check: deps fmt build test conformance
 ensure-forge-std:
 	@test -f contracts/lib/forge-std/src/Test.sol || \
@@ -37,11 +37,14 @@ parked:
 	 && npx snarkjs zkey export verificationkey build/parked.zkey build/vkey.json && node gen.mjs
 maci:
 	cd circuits/maci && npm ci --silent && node gen-fixture.mjs
+ceremony-test:
+	cd circuits/ceremony && npm ci --silent && npm test
 circuits-test:
 	cd circuits/enrollment && npm ci --silent && npm test
 	cd circuits/heartbeat && npm ci --silent && npm test
 	cd circuits/parked && npm ci --silent && npm test
 	cd circuits/maci && npm ci --silent && npm test
+	$(MAKE) ceremony-test
 wallet-sdk:
 	cd apps/record-explorer && npm ci --silent && npm run build
 	cd wallet-sdk && npm ci --silent && npm test

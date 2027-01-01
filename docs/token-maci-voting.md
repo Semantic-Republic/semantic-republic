@@ -63,6 +63,6 @@ Both circuits are parameterized so larger district depths and batch sizes can be
 
 Remaining milestones before production deployment:
 
-1. **Public Powers of Tau Ceremony:** Run a reproducible multi-party setup and transcript verification ceremony to produce production verifying keys for `Groth16MaciVerifier` (replacing the local development keys used in tests).
+1. **Public Powers of Tau Ceremony:** Execute the multi-party ceremony using the reproducible harness in `circuits/ceremony/` (see [docs/ceremony.md](ceremony.md)) to produce audited production verifying keys for `Groth16MaciVerifier` (replacing the local development keys used in tests).
 2. **Threshold Tally Committee DKG:** Replace any single-coordinator keypair with a threshold committee key ceremony so no single party can decrypt individual ballots.
 3. **Post-Quantum STARK Twin:** Implement a transparent STARK verifier behind `IMaciVerifier` over the same public signals to eliminate trusted-setup dependence.
