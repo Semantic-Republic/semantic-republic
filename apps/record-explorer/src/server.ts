@@ -19,8 +19,10 @@ import {
   buildExportIndex,
   buildDailyExportJsonl,
   buildDailyExportCheckpoint,
-  querySearch,
+  searchQueryFromUrlParams,
+  querySearchWithTotal,
 } from "./query.js";
+import { buildSchemasResponse, buildSearchFacetsResponse } from "./schemas.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pub = join(here, "..", "..", "public");
@@ -133,12 +135,27 @@ const server = createServer(async (req, res) => {
     const history = await deriveKeyHistory(log.events);
     return json({ ...keySet, keys: history.keys.map((k) => ({ alg: k.alg, kid: k.kid, key: k.key })), keyHistory: history });
   }
-  if (url.pathname === "/search") {
-    const p = url.searchParams;
-    const r = querySearch(log.events, { q: p.get("q"), type: p.get("type"), actor: p.get("actor"), from: p.get("from"), to: p.get("to") });
+  if (url.pathname === "/schemas") {
+    return json(buildSchemasResponse());
+  }
+  if (url.pathname === "/search/facets") {
+    const r = buildSearchFacetsResponse(url.searchParams.get("type"));
     if (!r.ok) return bad(r.error);
-    const hits = r.value;
-    return json(await Promise.all(hits.map(async (e) => ({ event: e, receipt: await log.receipt(e.seq, (await latest()).treeSize) }))));
+    return json(r.value);
+  }
+  if (url.pathname === "/search") {
+    const parsed = searchQueryFromUrlParams(url.searchParams);
+    if (!parsed.ok) return bad(parsed.error);
+    const r = querySearchWithTotal(log.events, parsed.value);
+    if (!r.ok) return bad(r.error);
+    const cp = await latest();
+    const results = await Promise.all(
+      r.value.hits.map(async (e) => ({
+        event: e,
+        receipt: { ...(await log.receipt(e.seq, cp.treeSize)), checkpoint: cp },
+      })),
+    );
+    return json(results, { "x-total-count": String(r.value.total) });
   }
   try {
     const p = url.pathname === "/" ? "index.html" : normalize(url.pathname).replace(/^[/\\]+/, "");

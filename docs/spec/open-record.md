@@ -122,11 +122,18 @@ Public, unauthenticated, read-only HTTP/JSON (OpenAPI document published with th
 | `GET /entries/{hash}` | one entry |
 | `GET /proofs/inclusion/{hash}?treeSize=` | Inclusion Receipt |
 | `GET /proofs/consistency?from=&to=` | consistency proof |
-| `GET /search?q=&type=&actor=&from=&to=` | results, each with a Receipt |
+| `GET /schemas` | event-type JSON Schema registry and derived filterable body fields |
+| `GET /search/facets?type=` | envelope filter specs and schema-derived body facets per event type |
+| `GET /search?q=&type=&actor=&...&field.<path>=` | results, each with a self-contained Inclusion Receipt and signed Checkpoint |
 | `GET /cause/{hash}` | the cause chain back to the first rule-driven root |
 | `GET /exports/` | CC0 bulk exports (JSON Lines + checkpoint), one file per day |
 
-`GET /search` combines `q`, `type`, `actor`, `from` and `to` with AND. Any parameter may be omitted or empty, which applies no filter for it, and `q` may be empty. `q` matches full text and `type` matches the event type exactly. `actor` matches `actor.id` exactly (§8). `from` and `to` bound the event `time`, and both bounds are inclusive. Each accepts a UTC date (`YYYY-MM-DD`) or an ISO 8601 timestamp with a time zone (`Z` or an offset). A date-only `from` starts at 00:00:00 UTC on that day, and a date-only `to` covers that whole UTC day, through 23:59:59.999. A timestamp is compared as the instant it names. An invalid date or timestamp, or a range whose `from` is later than its `to`, returns 400 with a JSON `error` message. On `GET /search`, `from` and `to` are a time range; on `GET /entries`, they are an inclusive sequence range.
+`GET /search` uses a two-layer smart-document query model combining all supplied filters with AND. Any parameter may be omitted or empty, which applies no filter for it, and `q` may be empty:
+
+1. **Typed envelope filters:** `q` matches full text across canonical entry JSON; `type` matches an exact event type or comma-separated list of types; `actor` matches `actor.id`; `actor_kind` matches `actor.kind`; `actor_via` matches `actor.via` (Named Staffer); `subject` matches `subject.id`; `subject_kind` matches `subject.kind`; `cause` matches `cause.rule`, `cause.event`, or `cause.charter`. `from` and `to` are inclusive bounds accepting either UTC dates (`YYYY-MM-DD`, spanning `00:00:00Z` through `23:59:59.999Z`), ISO 8601 timestamps with a time zone (`Z` or an offset), or non-negative integer sequence numbers (`seq`), without mixing modes. Explicit `from_seq` and `to_seq` integer bounds may also be combined with time bounds. Optional `limit` (`1..1000`) and `offset` (`>= 0`) paginate matches, with the unpaginated total returned in the `X-Total-Count` response header. Malformed bounds, reversed ranges, or invalid pagination return `400` with a JSON `error` message.
+2. **Schema-driven body filters (`field.<path>=<value>`):** Filterable body properties are derived dynamically from the event-type JSON Schema registry (`GET /schemas`, `GET /search/facets`), supporting dot-path traversal into nested objects and arrays of objects (for example `field.district=SD-12`, `field.for=61`, `field.cell.geo=SD-13`, `field.cells.kind=money`) with safe scalar coercion (`string`, `integer`, `number`, `boolean`). When `type` is specified, unknown fields or unparseable scalar values for that type's schema return `400`. When `type` is omitted, only entries whose registered schema declares `<path>` and whose body matches are returned.
+
+Every hit returned by `GET /search` carries a self-contained Inclusion Receipt (`entryHash`, `index`, `treeSize`, `path`, and the co-signed `checkpoint`) so clients locally recompute the Merkle root and verify checkpoint signatures without trusting the search index.
 
 Rate limits are per-IP and equal for all (OR.4.4). Servers keep no query logs beyond abuse protection (OR.8.2).
 

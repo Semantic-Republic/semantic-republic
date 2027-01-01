@@ -7,6 +7,11 @@ import { RecordLog } from "./log.js";
 import { HybridVerifier, KeySet } from "./sig.js";
 import { KeyHistory, checkEntryKeys } from "./keyhistory.js";
 import { SignedCheckpoint, verifyCheckpointSignatures } from "./checkpoint.js";
+import {
+  ScalarSchemaType,
+  getEventSchema,
+  getBodyFieldDescriptor,
+} from "./schemas.js";
 
 export const CC0_LICENSE = "CC0-1.0";
 export const CC0_LICENSE_URL = "https://creativecommons.org/publicdomain/zero/1.0/";
@@ -397,48 +402,338 @@ function parseSearchTime(value: string, bound: "from" | "to"): number | null {
   return Number.isNaN(ms) ? null : ms;
 }
 
+export type SearchErrorCode =
+  | "invalid_time"
+  | "invalid_range"
+  | "invalid_type"
+  | "invalid_pagination"
+  | "invalid_field"
+  | "unknown_type"
+  | "unknown_field"
+  | "invalid_field_value";
+
 export interface SearchQuery {
-  q: string | null;
-  type: string | null;
-  actor: string | null;
-  from: string | null;
-  to: string | null;
+  q?: string | null;
+  type?: string | null;
+  actor?: string | null;
+  actorKind?: string | null;
+  actorVia?: string | null;
+  subject?: string | null;
+  subjectKind?: string | null;
+  cause?: string | null;
+  from?: string | null;
+  to?: string | null;
+  fromSeq?: string | null;
+  toSeq?: string | null;
+  limit?: string | null;
+  offset?: string | null;
+  /** Schema-driven body filters keyed by dot-path (from query params named `field.<path>`). */
+  fields?: Record<string, string>;
+}
+
+export interface SearchHit {
+  event: CivicEvent;
+  receipt: InclusionReceiptResponse;
+}
+
+export interface SearchPage {
+  total: number;
+  hits: CivicEvent[];
+}
+
+const FIELD_PATH_RE = /^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*$/;
+const FORBIDDEN_SEGMENTS = new Set(["__proto__", "constructor", "prototype"]);
+const INT_RE = /^-?\d+$/;
+const MAX_SEARCH_LIMIT = 1000;
+
+function isValidFieldPath(path: string): boolean {
+  if (!FIELD_PATH_RE.test(path)) return false;
+  return path.split(".").every((seg) => !FORBIDDEN_SEGMENTS.has(seg));
+}
+
+/** Parse URLSearchParams into a SearchQuery, extracting `field.<path>` schema-driven body filters. */
+export function searchQueryFromUrlParams(
+  p: URLSearchParams,
+): QueryResult<SearchQuery, "invalid_field"> {
+  const fields: Record<string, string> = {};
+  for (const [key, value] of p.entries()) {
+    if (!key.startsWith("field.")) continue;
+    const path = key.slice("field.".length);
+    if (!isValidFieldPath(path)) {
+      return { ok: false, code: "invalid_field", error: `invalid body field filter: ${key}` };
+    }
+    if (value !== "") {
+      fields[path] = value;
+    }
+  }
+  return {
+    ok: true,
+    value: {
+      q: p.get("q"),
+      type: p.get("type"),
+      actor: p.get("actor"),
+      actorKind: p.get("actor_kind"),
+      actorVia: p.get("actor_via"),
+      subject: p.get("subject"),
+      subjectKind: p.get("subject_kind"),
+      cause: p.get("cause"),
+      from: p.get("from"),
+      to: p.get("to"),
+      fromSeq: p.get("from_seq"),
+      toSeq: p.get("to_seq"),
+      limit: p.get("limit"),
+      offset: p.get("offset"),
+      fields,
+    },
+  };
+}
+
+function coerceScalar(
+  raw: string,
+  schemaType: ScalarSchemaType,
+): { ok: true; value: string | number | boolean } | { ok: false } {
+  if (schemaType === "string") return { ok: true, value: raw };
+  if (schemaType === "integer") {
+    if (!INT_RE.test(raw)) return { ok: false };
+    const n = Number(raw);
+    return Number.isSafeInteger(n) ? { ok: true, value: n } : { ok: false };
+  }
+  if (schemaType === "number") {
+    if (raw.trim() === "") return { ok: false };
+    const n = Number(raw);
+    return Number.isFinite(n) ? { ok: true, value: n } : { ok: false };
+  }
+  if (schemaType === "boolean") {
+    if (raw === "true") return { ok: true, value: true };
+    if (raw === "false") return { ok: true, value: false };
+    return { ok: false };
+  }
+  return { ok: false };
+}
+
+/** Traverse nested plain objects and arrays of objects along a validated dot-path, collecting leaf values. */
+function extractBodyValues(current: unknown, segments: string[], idx = 0): unknown[] {
+  if (current === null || current === undefined) return [];
+  if (idx === segments.length) return [current];
+  if (Array.isArray(current)) {
+    const out: unknown[] = [];
+    for (const item of current) {
+      out.push(...extractBodyValues(item, segments, idx));
+    }
+    return out;
+  }
+  if (typeof current === "object") {
+    const seg = segments[idx];
+    if (!Object.prototype.hasOwnProperty.call(current, seg)) return [];
+    const next = (current as Record<string, unknown>)[seg];
+    return extractBodyValues(next, segments, idx + 1);
+  }
+  return [];
 }
 
 /**
- * Search events by full text (q) and the type, actor and time filters, combined with AND.
- * `actor` matches `actor.id` exactly. `from` and `to` bound the event `time`, inclusive.
- * An empty or missing parameter applies no filter. Invalid or reversed time bounds are rejected.
+ * Search events with Layer 1 typed envelope filters, Layer 2 schema-driven body filters,
+ * and optional pagination, returning both the total match count and the paginated slice.
+ */
+export function querySearchWithTotal(
+  events: CivicEvent[],
+  params: SearchQuery,
+): QueryResult<SearchPage, SearchErrorCode> {
+  // 1. Parse optional comma-separated event types.
+  let typeList: string[] | null = null;
+  let typeSet: Set<string> | null = null;
+  if (params.type && params.type !== "") {
+    const parts = params.type.split(",").map((s) => s.trim());
+    if (parts.some((s) => s === "")) {
+      return { ok: false, code: "invalid_type", error: "invalid type list; empty event type segment" };
+    }
+    typeList = parts;
+    typeSet = new Set(parts);
+  }
+
+  // 2. Parse from / to (either both UTC dates/ISO timestamps OR both non-negative sequence numbers).
+  let fromMs = -Infinity;
+  let toMs = Infinity;
+  let fromSeq = -Infinity;
+  let toSeq = Infinity;
+  let fromMode: "time" | "seq" | null = null;
+  let toMode: "time" | "seq" | null = null;
+
+  if (params.from) {
+    if (UINT_RE.test(params.from)) {
+      const n = parseNonNegInt(params.from);
+      if (!Number.isSafeInteger(n)) {
+        return { ok: false, code: "invalid_range", error: "invalid from sequence number" };
+      }
+      fromMode = "seq";
+      fromSeq = n;
+    } else {
+      const v = parseSearchTime(params.from, "from");
+      if (v === null) {
+        return {
+          ok: false,
+          code: "invalid_time",
+          error: "invalid from; expected a UTC date (YYYY-MM-DD), ISO 8601 timestamp with time zone, or integer sequence number",
+        };
+      }
+      fromMode = "time";
+      fromMs = v;
+    }
+  }
+
+  if (params.to) {
+    if (UINT_RE.test(params.to)) {
+      const n = parseNonNegInt(params.to);
+      if (!Number.isSafeInteger(n)) {
+        return { ok: false, code: "invalid_range", error: "invalid to sequence number" };
+      }
+      toMode = "seq";
+      toSeq = n;
+    } else {
+      const v = parseSearchTime(params.to, "to");
+      if (v === null) {
+        return {
+          ok: false,
+          code: "invalid_time",
+          error: "invalid to; expected a UTC date (YYYY-MM-DD), ISO 8601 timestamp with time zone, or integer sequence number",
+        };
+      }
+      toMode = "time";
+      toMs = v;
+    }
+  }
+
+  if (fromMode && toMode && fromMode !== toMode) {
+    return { ok: false, code: "invalid_range", error: "cannot mix sequence number and timestamp bounds in from and to" };
+  }
+  if (fromMs > toMs || fromSeq > toSeq) {
+    return { ok: false, code: "invalid_range", error: "need from <= to" };
+  }
+
+  // 3. Parse explicit from_seq / to_seq bounds.
+  if (params.fromSeq) {
+    const n = parseNonNegInt(params.fromSeq);
+    if (!Number.isSafeInteger(n)) {
+      return { ok: false, code: "invalid_range", error: "invalid from_seq; expected a non-negative integer" };
+    }
+    fromSeq = Math.max(fromSeq, n);
+  }
+  if (params.toSeq) {
+    const n = parseNonNegInt(params.toSeq);
+    if (!Number.isSafeInteger(n)) {
+      return { ok: false, code: "invalid_range", error: "invalid to_seq; expected a non-negative integer" };
+    }
+    toSeq = Math.min(toSeq, n);
+  }
+  if (fromSeq > toSeq) {
+    return { ok: false, code: "invalid_range", error: "need from_seq <= to_seq" };
+  }
+
+  // 4. Parse pagination (limit, offset).
+  let limit: number | null = null;
+  let offset = 0;
+  if (params.limit !== undefined && params.limit !== null && params.limit !== "") {
+    const n = parseNonNegInt(params.limit);
+    if (!Number.isSafeInteger(n) || n < 1 || n > MAX_SEARCH_LIMIT) {
+      return { ok: false, code: "invalid_pagination", error: `invalid limit; expected integer 1..${MAX_SEARCH_LIMIT}` };
+    }
+    limit = n;
+  }
+  if (params.offset !== undefined && params.offset !== null && params.offset !== "") {
+    const n = parseNonNegInt(params.offset);
+    if (!Number.isSafeInteger(n) || n < 0) {
+      return { ok: false, code: "invalid_pagination", error: "invalid offset; expected a non-negative integer" };
+    }
+    offset = n;
+  }
+
+  // 5. Validate Layer 2 schema-driven body filters.
+  const fieldEntries: { path: string; segments: string[]; rawValue: string }[] = [];
+  if (params.fields) {
+    for (const [path, rawValue] of Object.entries(params.fields)) {
+      if (!isValidFieldPath(path)) {
+        return { ok: false, code: "invalid_field", error: `invalid body field filter: field.${path}` };
+      }
+      if (rawValue === "") continue;
+      if (typeList) {
+        for (const t of typeList) {
+          if (!getEventSchema(t)) {
+            return { ok: false, code: "unknown_type", error: `unknown event type '${t}' for schema-driven field filter` };
+          }
+        }
+        const descriptors = typeList
+          .map((t) => getBodyFieldDescriptor(t, path))
+          .filter((d): d is NonNullable<typeof d> => d !== undefined);
+        if (descriptors.length === 0) {
+          return {
+            ok: false,
+            code: "unknown_field",
+            error: `unknown field '${path}' for event type '${typeList.join(",")}'`,
+          };
+        }
+        const anyCoercible = descriptors.some((d) => coerceScalar(rawValue, d.type).ok);
+        if (!anyCoercible) {
+          const expected = Array.from(new Set(descriptors.map((d) => d.type))).join(" | ");
+          return {
+            ok: false,
+            code: "invalid_field_value",
+            error: `invalid value '${rawValue}' for field '${path}'; expected ${expected}`,
+          };
+        }
+      }
+      fieldEntries.push({ path, segments: path.split("."), rawValue });
+    }
+  }
+
+  // 6. Execute full-text + envelope + schema-driven body filtering.
+  const actor = params.actor || undefined;
+  const actorKind = params.actorKind || undefined;
+  const actorVia = params.actorVia || undefined;
+  const subject = params.subject || undefined;
+  const subjectKind = params.subjectKind || undefined;
+  const cause = params.cause || undefined;
+
+  const matched = search(events, params.q ?? "").filter((e) => {
+    if (typeSet && !typeSet.has(e.type)) return false;
+    if (actor !== undefined && e.actor.id !== actor) return false;
+    if (actorKind !== undefined && e.actor.kind !== actorKind) return false;
+    if (actorVia !== undefined && e.actor.via !== actorVia) return false;
+    if (subject !== undefined && e.subject?.id !== subject) return false;
+    if (subjectKind !== undefined && e.subject?.kind !== subjectKind) return false;
+    if (cause !== undefined) {
+      if (!e.cause) return false;
+      if (e.cause.rule !== cause && e.cause.event !== cause && e.cause.charter !== cause) return false;
+    }
+    if (fromSeq !== -Infinity && e.seq < fromSeq) return false;
+    if (toSeq !== Infinity && e.seq > toSeq) return false;
+    if (fromMs !== -Infinity || toMs !== Infinity) {
+      const t = Date.parse(e.time);
+      if (t < fromMs || t > toMs) return false;
+    }
+    for (const f of fieldEntries) {
+      const desc = getBodyFieldDescriptor(e.type, f.path);
+      if (!desc) return false;
+      const coerced = coerceScalar(f.rawValue, desc.type);
+      if (!coerced.ok) return false;
+      const values = extractBodyValues(e.body, f.segments);
+      if (!values.some((v) => v === coerced.value)) return false;
+    }
+    return true;
+  });
+
+  const total = matched.length;
+  const hits = limit === null ? matched.slice(offset) : matched.slice(offset, offset + limit);
+  return { ok: true, value: { total, hits } };
+}
+
+/**
+ * Search events by full text (q), typed envelope filters, and schema-driven body filters, combined with AND.
+ * An empty or missing parameter applies no filter. Invalid bounds or unknown schema fields are rejected.
  */
 export function querySearch(
   events: CivicEvent[],
   params: SearchQuery,
-): QueryResult<CivicEvent[], "invalid_time" | "invalid_range"> {
-  let fromMs = -Infinity;
-  let toMs = Infinity;
-  if (params.from) {
-    const v = parseSearchTime(params.from, "from");
-    if (v === null) {
-      return { ok: false, code: "invalid_time", error: "invalid from; expected a UTC date (YYYY-MM-DD) or an ISO 8601 timestamp with a time zone" };
-    }
-    fromMs = v;
-  }
-  if (params.to) {
-    const v = parseSearchTime(params.to, "to");
-    if (v === null) {
-      return { ok: false, code: "invalid_time", error: "invalid to; expected a UTC date (YYYY-MM-DD) or an ISO 8601 timestamp with a time zone" };
-    }
-    toMs = v;
-  }
-  if (fromMs > toMs) {
-    return { ok: false, code: "invalid_range", error: "need from <= to" };
-  }
-  const actor = params.actor || undefined;
-  const hits = search(events, params.q ?? "", params.type || undefined).filter((e) => {
-    if (actor !== undefined && e.actor.id !== actor) return false;
-    if (fromMs === -Infinity && toMs === Infinity) return true;
-    const t = Date.parse(e.time);
-    return t >= fromMs && t <= toMs;
-  });
-  return { ok: true, value: hits };
+): QueryResult<CivicEvent[], SearchErrorCode> {
+  const res = querySearchWithTotal(events, params);
+  return res.ok ? { ok: true, value: res.value.hits } : res;
 }

@@ -180,3 +180,10 @@ Anvil end-to-end test, which starts `anvil` on a free port, runs the demo lifecy
 end-to-end test needs `anvil`, `forge` and `cast` on `PATH`; without them it is skipped locally and fails in CI.
 
 Not yet included: anchors on a public chain, signed tree heads every 10 minutes, and real signing keys.
+
+## Smart-document `/search`, schema registry, and facets
+
+- `GET /schemas` returns the event-type JSON Schema registry and schema-derived filterable body fields.
+- `GET /search/facets` (optional `?type=...`) returns envelope filter definitions and per-type schema-derived body facets.
+- `GET /search` composes Layer 1 typed envelope filters (`q`, `type`, `actor`, `actor_kind`, `actor_via`, `subject`, `subject_kind`, `cause`, `from`, `to`, `from_seq`, `to_seq`, `limit`, `offset`) with Layer 2 schema-driven body filters (`field.<path>=<value>`, including nested objects and arrays of objects such as `field.cell.geo=SD-13` or `field.cells.kind=money`).
+- Every search hit returns a self-contained Inclusion Receipt (`entryHash`, `index`, `treeSize`, `path`, and co-signed `checkpoint`) verified locally by the browser UI and CLI.
