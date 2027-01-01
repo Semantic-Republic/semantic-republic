@@ -22,7 +22,8 @@
     "@zk-kit/lean-imt": "2.2.3",
     "ethers": "6.13.4",
     "poseidon-lite": "0.3.0",
-    "snarkjs": "0.7.5"
+    "snarkjs": "0.7.5",
+    "@zk-kit/baby-jubjub": "1.0.2"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

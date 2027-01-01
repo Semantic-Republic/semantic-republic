@@ -573,12 +573,11 @@ contract TokenMaciVotingEngineTest is Test {
         vm.prank(gov);
         engine.createPoll(cfg);
 
-        uint256 prevRoot = engine.getPollData(POLL_1).messageRoot;
         uint256[10] memory msgWords;
         msgWords[0] = word0;
         engine.publishMessage(POLL_1, msgWords, encPubX, encPubY);
 
-        uint256 expectedRoot = uint256(keccak256(abi.encode(prevRoot, uint256(0), encPubX, encPubY, msgWords))) >> 8;
+        uint256 expectedRoot = engine.messageLeafOf(0, encPubX, encPubY, msgWords);
         assertEq(engine.getPollData(POLL_1).messageRoot, expectedRoot);
         assertLt(expectedRoot, SNARK_SCALAR_FIELD);
     }

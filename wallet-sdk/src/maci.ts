@@ -7,7 +7,8 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { derivePublicKey, signMessage, verifySignature } from "@zk-kit/eddsa-poseidon";
+import { mulPointEscalar } from "@zk-kit/baby-jubjub";
+import { derivePublicKey, deriveSecretScalar, signMessage, verifySignature } from "@zk-kit/eddsa-poseidon";
 import { AbiCoder, keccak256 } from "ethers";
 import { poseidon2, poseidon4, poseidon7 } from "poseidon-lite";
 import { toBytes32Id } from "./nullifiers.js";
@@ -86,7 +87,47 @@ export function generateMaciKeypair(privateKey?: Buffer): MaciKeypair {
 
 /** Matches TokenMaciVotingEngine.coordinatorPubKeyHashOf(pubKeyX, pubKeyY). */
 export function computeCoordinatorPubKeyHash(pubKey: MaciPoint): bigint {
-  return BigInt(keccak256(coder.encode(["uint256", "uint256"], [pubKey[0], pubKey[1]]))) >> 8n;
+  return poseidon2([pubKey[0], pubKey[1]]);
+}
+
+/** Derives the BabyJubjub ECDH shared secret (x-coordinate) between a private key and a peer public key. */
+export function deriveMaciSharedSecret(privateKey: Buffer, otherPublicKey: MaciPoint): bigint {
+  const scalar = BigInt(deriveSecretScalar(privateKey));
+  const shared = mulPointEscalar([otherPublicKey[0], otherPublicKey[1]], scalar);
+  return BigInt(shared[0]);
+}
+
+/** Matches TokenMaciVotingEngine.stateLeafOf and circuits/maci/src/maci_common.circom MaciStateLeaf. */
+export function hashMaciStateLeaf(params: {
+  stateIndex: bigint;
+  pubKey: MaciPoint;
+  voteOption: bigint;
+  voteWeight: bigint;
+  nonce: bigint;
+}): bigint {
+  const idNonce = poseidon2([params.stateIndex, params.nonce]);
+  const keyHash = poseidon2([params.pubKey[0], params.pubKey[1]]);
+  const voteHash = poseidon2([params.voteOption, params.voteWeight]);
+  return poseidon2([poseidon2([idNonce, keyHash]), voteHash]);
+}
+
+/** Matches TokenMaciVotingEngine.messageLeafOf and circuits/maci/src/maci_common.circom MaciMessageLeaf. */
+export function hashMaciMessageLeaf(
+  messageIndex: bigint,
+  encPubKey: MaciPoint,
+  encMessage: readonly bigint[],
+): bigint {
+  const q03 = poseidon2([
+    poseidon2([encMessage[0], encMessage[1]]),
+    poseidon2([encMessage[2], encMessage[3]]),
+  ]);
+  const q47 = poseidon2([
+    poseidon2([encMessage[4], encMessage[5]]),
+    poseidon2([encMessage[6], encMessage[7]]),
+  ]);
+  const encHash = poseidon2([poseidon2([q03, q47]), poseidon2([encMessage[8], encMessage[9]])]);
+  const pkHash = poseidon2([encPubKey[0], encPubKey[1]]);
+  return poseidon2([poseidon2([messageIndex, pkHash]), encHash]);
 }
 
 /** Matches TokenMaciVotingEngine.signupScopeOf(pollId). */

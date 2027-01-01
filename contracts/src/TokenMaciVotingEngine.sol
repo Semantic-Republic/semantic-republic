@@ -2,6 +2,8 @@
 pragma solidity 0.8.30;
 
 import {SNARK_SCALAR_FIELD} from "@zk-kit/lean-imt.sol/Constants.sol";
+import {InternalLeanIMT, LeanIMTData} from "@zk-kit/lean-imt.sol/InternalLeanIMT.sol";
+import {PoseidonT3} from "poseidon-solidity/PoseidonT3.sol";
 import {ISemaphore} from "@semaphore-protocol/contracts/interfaces/ISemaphore.sol";
 import {ISemaphoreFull} from "./interfaces/ISemaphoreFull.sol";
 import {IVotingEngine} from "./interfaces/IVotingEngine.sol";
@@ -26,6 +28,8 @@ import {Roles} from "./Roles.sol";
 ///      4. If the coordinator stalls past tallyDeadline, anyone may mark the poll TimedOut so
 ///         governance cannot silently hang or accept late proofs.
 contract TokenMaciVotingEngine is IVotingEngine, Roles {
+    using InternalLeanIMT for LeanIMTData;
+
     bytes32 public constant ENGINE_ID = keccak256("TOKEN_MACI");
     uint256 public constant MESSAGE_WORDS = 10;
 
@@ -80,6 +84,8 @@ contract TokenMaciVotingEngine is IVotingEngine, Roles {
     }
 
     mapping(bytes32 => PollData) private _polls;
+    mapping(bytes32 => LeanIMTData) private _stateTrees;
+    mapping(bytes32 => LeanIMTData) private _messageTrees;
     mapping(bytes32 => mapping(uint256 => bool)) public signupNullifierUsed;
 
     event VerifierSet(address indexed verifier);
@@ -213,8 +219,8 @@ contract TokenMaciVotingEngine is IVotingEngine, Roles {
         }
 
         uint256 coordHash = coordinatorPubKeyHashOf(cfg.coordinatorPubKeyX, cfg.coordinatorPubKeyY);
-        uint256 initSignupAcc = uint256(keccak256(abi.encode(domain, cfg.pollId, "MACI_INIT_SIGNUPS"))) >> 8;
-        uint256 initMsgRoot = uint256(keccak256(abi.encode(domain, cfg.pollId, "MACI_INIT_MESSAGES"))) >> 8;
+        uint256 initSignupAcc = 0;
+        uint256 initMsgRoot = 0;
 
         _polls[cfg.pollId] = PollData({
             districtId: cfg.districtId,
@@ -273,7 +279,42 @@ contract TokenMaciVotingEngine is IVotingEngine, Roles {
     }
 
     function coordinatorPubKeyHashOf(uint256 pubKeyX, uint256 pubKeyY) public pure returns (uint256) {
-        return uint256(keccak256(abi.encode(pubKeyX, pubKeyY))) >> 8;
+        return PoseidonT3.hash([pubKeyX, pubKeyY]);
+    }
+
+    function stateLeafOf(
+        uint256 stateIndex,
+        uint256 pubKeyX,
+        uint256 pubKeyY,
+        uint256 voteOption,
+        uint256 voteWeight,
+        uint256 nonce
+    ) public pure returns (uint256) {
+        uint256 idNonce = PoseidonT3.hash([stateIndex, nonce]);
+        uint256 keyHash = PoseidonT3.hash([pubKeyX, pubKeyY]);
+        uint256 voteHash = PoseidonT3.hash([voteOption, voteWeight]);
+        return PoseidonT3.hash([PoseidonT3.hash([idNonce, keyHash]), voteHash]);
+    }
+
+    function messageLeafOf(
+        uint256 messageIndex,
+        uint256 encPubKeyX,
+        uint256 encPubKeyY,
+        uint256[10] calldata encMessage
+    ) public pure returns (uint256) {
+        uint256 pkHash = PoseidonT3.hash([encPubKeyX, encPubKeyY]);
+        uint256 header = PoseidonT3.hash([messageIndex, pkHash]);
+        return PoseidonT3.hash([header, _hashMessageWords(encMessage)]);
+    }
+
+    function _hashMessageWords(uint256[10] calldata encMessage) private pure returns (uint256) {
+        uint256 q03 = PoseidonT3.hash(
+            [PoseidonT3.hash([encMessage[0], encMessage[1]]), PoseidonT3.hash([encMessage[2], encMessage[3]])]
+        );
+        uint256 q47 = PoseidonT3.hash(
+            [PoseidonT3.hash([encMessage[4], encMessage[5]]), PoseidonT3.hash([encMessage[6], encMessage[7]])]
+        );
+        return PoseidonT3.hash([PoseidonT3.hash([q03, q47]), PoseidonT3.hash([encMessage[8], encMessage[9]])]);
     }
 
     function signupScopeOf(bytes32 pollId) public view returns (uint256) {
@@ -319,8 +360,8 @@ contract TokenMaciVotingEngine is IVotingEngine, Roles {
         stateIndex = p.signupCount + 1;
         p.signupCount = stateIndex;
 
-        uint256 nextAcc =
-            uint256(keccak256(abi.encode(p.signupAccumulator, stateIndex, voterPubKeyX, voterPubKeyY))) >> 8;
+        uint256 leaf = stateLeafOf(stateIndex, voterPubKeyX, voterPubKeyY, 0, 0, 0);
+        uint256 nextAcc = _stateTrees[pollId]._insert(leaf);
         p.signupAccumulator = nextAcc;
         p.currentStateRoot = nextAcc;
 
@@ -346,8 +387,8 @@ contract TokenMaciVotingEngine is IVotingEngine, Roles {
         messageIndex = p.messageCount;
         p.messageCount = messageIndex + 1;
 
-        uint256 nextRoot =
-            uint256(keccak256(abi.encode(p.messageRoot, messageIndex, encPubKeyX, encPubKeyY, encMessage))) >> 8;
+        uint256 msgLeaf = messageLeafOf(messageIndex, encPubKeyX, encPubKeyY, encMessage);
+        uint256 nextRoot = _messageTrees[pollId]._insert(msgLeaf);
         p.messageRoot = nextRoot;
 
         emit MessagePublished(pollId, messageIndex, encPubKeyX, encPubKeyY, encMessage, nextRoot);

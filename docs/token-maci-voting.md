@@ -50,8 +50,19 @@ createPoll() -> Open (signup <= signupDeadline)
 
 `TokenMaciVotingEngine` depends only on `IMaciVerifier`. `Groth16MaciVerifier` provides a clean-room Apache-2.0 BN254 Groth16 adapter built on `Groth16BN254` with strict base-field and scalar-field bounds checking. Unit and fuzz tests under `contracts/test/` use a dedicated test-only `MockMaciVerifier` that is never deployed in production.
 
+## Circom Message-Processing and Tally Circuits
+
+Clean-room Apache-2.0 Circom circuits under `circuits/maci/src/` match `TokenMaciVotingEngine.sol` (Poseidon `LeanIMT` state and message trees), `Groth16MaciVerifier.sol` (exact public input order), and `wallet-sdk/src/maci.ts` (BabyJubjub ECDH + Poseidon stream cipher and EdDSA-Poseidon command signing):
+
+| Circuit | Parameters | Constraints (`--O2`) | Public Signals | Role |
+|---|---|---|---|---|
+| `maci_process_messages.circom` | `STATE_MAX_DEPTH=4, MSG_MAX_DEPTH=4, BATCH_SIZE=4` | 77,596 | 8 (`ProcessMessagesSignals`) | Reverse-order ECDH decryption, non-reverting EdDSA-Poseidon signature checks, anti-censorship state lookup, and `LeanIMT` root transition |
+| `maci_tally.circom` | `STATE_MAX_DEPTH=4` (16 voters) | 24,480 | 9 (`TallySignals`) | Bottom-up `LeanIMT` root reconstruction, vote-conservation enforcement, and Poseidon `tallyCommitment` binding |
+
+Both circuits are parameterized so larger district depths and batch sizes can be instantiated for production ceremonies without changing the circuit logic or on-chain `IMaciVerifier` interface. `contracts/test/TokenMaciGroth16E2E.t.sol` verifies real BN254 Groth16 proofs from both circuits end-to-end on-chain through `Groth16MaciVerifier` and `TokenMaciVotingEngine` for a coercion-resistance scenario where a coerced `Against` vote is overturned by a key change and genuine `For` vote.
+
 Remaining milestones before production deployment:
 
-1. **Production Batch-Processing and Tally Circuits:** Complete Circom (and post-quantum STARK twin) circuits for reverse-order MACI state transitions and tally verification matching `IMaciVerifier.ProcessMessagesSignals` and `IMaciVerifier.TallySignals`.
-2. **Public Powers of Tau Ceremony:** Run a reproducible multi-party setup and transcript verification ceremony to produce production verifying keys for `Groth16MaciVerifier` (and eliminate trusted-setup dependence in the STARK twin).
-3. **Threshold Tally Committee DKG:** Replace any single-coordinator keypair with a threshold committee key ceremony so no single party can decrypt individual ballots.
+1. **Public Powers of Tau Ceremony:** Run a reproducible multi-party setup and transcript verification ceremony to produce production verifying keys for `Groth16MaciVerifier` (replacing the local development keys used in tests).
+2. **Threshold Tally Committee DKG:** Replace any single-coordinator keypair with a threshold committee key ceremony so no single party can decrypt individual ballots.
+3. **Post-Quantum STARK Twin:** Implement a transparent STARK verifier behind `IMaciVerifier` over the same public signals to eliminate trusted-setup dependence.

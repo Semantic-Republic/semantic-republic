@@ -18,3 +18,5 @@ circuits/parked/build/
 *.zkey
 wallet-sdk/node_modules/
 wallet-sdk/dist/
+circuits/maci/node_modules/
+circuits/maci/build/

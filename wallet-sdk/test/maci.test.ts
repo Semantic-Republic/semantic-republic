@@ -10,6 +10,7 @@ import {
   computeMaciSignupMessage,
   computeMaciSignupScope,
   decryptMaciMessage,
+  deriveMaciSharedSecret,
   encryptMaciCommand,
   generateMaciKeypair,
   verifyMaciCommandSignature,
@@ -43,11 +44,18 @@ describe("Token-MACI Wallet SDK helpers", () => {
 
   it("encrypts vote and key-change commands into indistinguishable 10-word ciphertexts and supports coercion resistance", () => {
     const pollId = "charter-amendment-42";
+    const coord = generateMaciKeypair();
     const keyA = generateMaciKeypair();
     const keyB = generateMaciKeypair();
-    const shared1 = 1234567890123456789n;
-    const shared2 = 9876543210987654321n;
-    const shared3 = 5555555555555555555n;
+    const eph1 = generateMaciKeypair();
+    const eph2 = generateMaciKeypair();
+    const eph3 = generateMaciKeypair();
+    const shared1 = deriveMaciSharedSecret(eph1.privateKey, coord.publicKey);
+    const shared2 = deriveMaciSharedSecret(eph2.privateKey, coord.publicKey);
+    const shared3 = deriveMaciSharedSecret(eph3.privateKey, coord.publicKey);
+    assert.equal(shared1, deriveMaciSharedSecret(coord.privateKey, eph1.publicKey));
+    assert.equal(shared2, deriveMaciSharedSecret(coord.privateKey, eph2.publicKey));
+    assert.equal(shared3, deriveMaciSharedSecret(coord.privateKey, eph3.publicKey));
 
     // 1. Coercer forces voter to vote AGAINST with initial keyA.
     const coercedVote = buildVoteCommand({
@@ -57,7 +65,7 @@ describe("Token-MACI Wallet SDK helpers", () => {
       nonce: 1n,
       pollId,
     });
-    const enc1 = encryptMaciCommand(coercedVote, shared1);
+    const enc1 = encryptMaciCommand(coercedVote, shared1, eph1);
 
     // 2. Voter secretly rotates keyA -> keyB.
     const keyChange = buildKeyChangeCommand({
@@ -67,7 +75,7 @@ describe("Token-MACI Wallet SDK helpers", () => {
       nonce: 1n,
       pollId,
     });
-    const enc2 = encryptMaciCommand(keyChange, shared2);
+    const enc2 = encryptMaciCommand(keyChange, shared2, eph2);
 
     // 3. Voter casts genuine FOR vote under fresh keyB.
     const genuineVote = buildVoteCommand({
@@ -77,7 +85,7 @@ describe("Token-MACI Wallet SDK helpers", () => {
       nonce: 2n,
       pollId,
     });
-    const enc3 = encryptMaciCommand(genuineVote, shared3);
+    const enc3 = encryptMaciCommand(genuineVote, shared3, eph3);
 
     // All three messages are 10-word BN254 field arrays on-chain.
     for (const m of [enc1, enc2, enc3]) {
