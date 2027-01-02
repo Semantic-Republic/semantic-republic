@@ -198,8 +198,11 @@
     {
       "id": 30,
       "title": "Capture resistance",
-      "status": "pending",
-      "tests": []
+      "status": "partial",
+      "tests": [
+        "tools/founder_sunset_check.py:self_test",
+        "apps/record-explorer/test/founder-sunset.test.ts:Founder sunset events validate required fields and nullable values"
+      ]
     },
     {
       "id": 31,

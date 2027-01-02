@@ -285,6 +285,9 @@ test("HTTP API: /schemas, /search/facets, smart-doc /search filters, and verifia
     const schemasBody = await schemasRes.json() as ReturnType<typeof buildSchemasResponse>;
     assert.equal(schemasBody.schema, "sr.record/1");
     assert.ok(schemasBody.types.some((t) => t.type === "assembly.vote.result"));
+    for (const type of ["founder.review", "founder.objection", "founder.sunset", "seat.finding"]) {
+      assert.ok(schemasBody.types.some((t) => t.type === type), "expected " + type + " in /schemas");
+    }
 
     // 2. GET /search/facets (all and narrowed)
     const facetsRes = await get("/search/facets");
@@ -292,6 +295,9 @@ test("HTTP API: /schemas, /search/facets, smart-doc /search filters, and verifia
     const facets = await facetsRes.json() as { envelope: unknown[]; types: Record<string, unknown[]> };
     assert.ok(facets.envelope.length >= 10);
     assert.ok(Array.isArray(facets.types["record.suppression"]));
+    for (const type of ["founder.review", "founder.objection", "founder.sunset", "seat.finding"]) {
+      assert.ok(Array.isArray(facets.types[type]), "expected " + type + " in /search/facets");
+    }
 
     const narrowedRes = await get("/search/facets?type=idea.create,assembly.vote.result");
     assert.equal(narrowedRes.status, 200);

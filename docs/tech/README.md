@@ -23,7 +23,7 @@ still record as `checklist.miss`.
 | [`architecture.md`](architecture.md) | Reference architecture — Open Record + vote engine |
 | [`open-record-spec.md`](open-record-spec.md) | Open Record permanent core |
 | [`checklist.yaml`](checklist.yaml) | Machine-readable launch checklist (DAG) |
-| [`../../tools/`](../../tools/README.md) | Launch-checklist verifier (gate 8) and seat inactivity check |
+| [`../../tools/`](../../tools/README.md) | Launch-checklist verifier (gate 8), seat inactivity check and Founder sunset check |
 | [`genesis-params.sample.yaml`](genesis-params.sample.yaml) | Sample genesis parameters (confirmed floors; fee cap deferred) |
 | [`event-registry.md`](event-registry.md) | Merged Civic Event type registry |
 | [`conformance-tests.md`](conformance-tests.md) | Conformance tests 1–44 |
@@ -36,5 +36,4 @@ under `docs/adr/`.
 
 ## Not yet confirmed
 
-- **Founder sunset.** Direction: no-stall handover; four-year public review after Genesis Publication; remedy for entrenchment that leaves room for published legitimate unfinished work (for example growth or adoption). Exact fields and remedy path are not yet confirmed.
 - Charter-mandated event types listed by name only still need field/cause detail before the registry freezes.

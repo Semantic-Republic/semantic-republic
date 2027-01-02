@@ -51,7 +51,9 @@ Each Civic Event is a JSON object, canonicalized with **RFC 8785 (JCS)** before 
 **Entry hash** = `SHA-256(0x02 ‖ JCS(entry without sig) ‖ JCS(sig))`.
 
 ### 2.1 Type registry
-`idea.create`, `idea.milestone`, `idea.aggregate`, `signal.tally`, `official.champion`, `official.post`, `official.reply`, `official.commit`, `assembly.proposal`, `assembly.vote.result`, `pause.invoke`, `pause.expire`, `pause.lift`, `conformance.result`, `upgrade.ratified`, `attester.status`, `agent.receipt`, `capture.finding`, `record.correction`, `record.withheld`, `record.suppression`, `policy.floor`, `key.publish`, `key.revoke`. Each type ships with a JSON Schema and a plain-language description (OR.3.4).
+`idea.create`, `idea.milestone`, `idea.aggregate`, `signal.tally`, `official.champion`, `official.post`, `official.reply`, `official.commit`, `assembly.proposal`, `assembly.vote.result`, `pause.invoke`, `pause.expire`, `pause.lift`, `conformance.result`, `upgrade.ratified`, `attester.status`, `agent.receipt`, `capture.finding`, `record.correction`, `record.withheld`, `record.suppression`, `policy.floor`, `key.publish`, `key.revoke`.
+
+Founder seat and sunset types: `seat.finding`, `founder.review`, `founder.objection`, `founder.sunset`. Each type ships with a JSON Schema and a plain-language description (OR.3.4).
 
 ## 3. Merkle structure
 

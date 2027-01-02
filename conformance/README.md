@@ -8,6 +8,7 @@ Supports EA.3.2 (Invariants) and EA.5.2 (conformance).
 |---|---|---|
 | Mapping | `python3 conformance/check_mapping.py` | Every Invariant in the Charter list (EA.3.2) appears in `invariants.json` and has a named test `test_InvariantNN_`. |
 | Enduring Core fixity | `python3 conformance/check_core_fixity.py` | Preamble / Article I hash matches `enduring-core.sha256`. |
+| Founder sunset | `python3 tools/founder_sunset_check.py --self-test` | Self-tests for the confirmed Founder sunset rule (Decision 16): default transfer, continuation limits, automatic transfer, hard stop, and no effect on funds. Partial check of Invariant 30. |
 | Named Invariant tests | `cd conformance && forge test -vv` | `test/InvariantConformance.t.sol` has one named test per Invariant. **All 36 call `vm.skip(true)`**, because no Invariant can be tested in full with the components in this repository yet. |
 | Partial checks | `cd conformance && forge test -vv` | 61 tests (11 fuzz tests) across `test/InvariantPartial.t.sol` (29), `test/InvariantPartialCrypto.t.sol` (12), `test/InvariantPartialGovernance.t.sol` (14), and `test/InvariantPartialVoting.t.sol` (6). Each checks one part of an Invariant against the 14 implemented §4 contracts, the swappable voting engines (`TokenMaciVotingEngine` and `SemaphoreVotingAdapter`), the BN254 Groth16 verifiers (`Groth16EnrollmentVerifier`, `Groth16HeartbeatVerifier`, `Groth16ParkedVerifier`, and `Groth16MaciVerifier`), and the Semaphore verifier. |
 

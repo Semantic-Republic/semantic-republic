@@ -47,7 +47,7 @@ Test 42 uses **committee organization independence**: ≥3 independent per-cerem
 34. **2/3 vote check on seat.finding.** Pass: a `seat.finding` is rejected unless `votes_for / votes_total` meets or exceeds the threshold recorded in the current genesis-params (threshold from genesis-params; confirmed `"2/3"`) and the voters list matches the seated Founders excluding the subject.  
 35. **court.established.** Pass: a `court.established` event verifies, names magistrates, and is accepted as the cause for a subsequent `court.handover`.  
 36. **committee.update floor rule.** Pass: a `committee.update` that would drop active members below the committee_floor (confirmed 6) is rejected unless a prior `seat.replace` naming that floor exists.  
-37. **founder.sunset.** Pass: after a published `founder.sunset` takes effect, a Founder-role signature on a checkpoint or signer event is rejected. (Sunset event fields and remedy path remain draft in `DECISIONS-1-16.md`.)  
+37. **founder.sunset.** Pass: after a published `founder.sunset` takes effect, a Founder-role signature on a checkpoint or signer event is rejected. The confirmed Founder sunset rule in `DECISIONS-1-16.md` applies: default transfer four years after Genesis Publication, at most two continuations of at most 12 months each per role, automatic transfer after the 30-day review grace period or a failed checkpoint, and a hard stop six years after Genesis Publication. Freeholder rights, votes and funds are unaffected. Checked by `tools/founder_sunset_check.py --self-test`.  
 38. **citizenship attestation field.** Pass: an `oath.publish` lacking the `citizenship_attestation` field (or with an empty value) is rejected; a present signed self-attestation is accepted and recorded.
 
 ---
@@ -67,5 +67,5 @@ Test 42 uses **committee organization independence**: ≥3 independent per-cerem
 
 - Floors (`signer_floor` 4, `committee_floor` 6), `inactivity_days` 90, and `seat_finding_threshold` `"2/3"` are **confirmed** in `genesis-params.sample.yaml` / `DECISIONS-1-16.md`.  
 - For test 42, independence means per-ceremony key-holding groups; mapping is self-published on the Open Record before the ceremony and challenged via `seat.finding`.  
-- Founder sunset wording remains draft.  
+- The Founder sunset rule and its parameters (`founder_review_years` 4, `continuation_max_months` 12, `continuation_max_count` 2, `review_grace_days` 30, `objection_window_days` 60) are **confirmed** in `genesis-params.sample.yaml` / `DECISIONS-1-16.md`.  
 - Tests 1–33 are summarized; deepen from the Open Record specification if a later pass needs full pass/fail prose.

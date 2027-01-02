@@ -40,12 +40,14 @@
 ## Oath and seats
 
 - `oath.publish` — oath_text (string), jurisdiction (string), citizenship_attestation (string; signed self-attestation, not a verification), signer_public_key (object). Cause: null permitted for initial.
-- `seat.finding` — subject_key (string), reasons (string), standard (string), voters (array), votes_for (integer), votes_total (integer), appeal_ref (string or null). Cause: prior act or null. Threshold from genesis-params (confirmed `"2/3"`).
+- `seat.finding` — subject_key (string), reasons (string), standard (string), voters (array), votes_for (integer), votes_total (integer), appeal_ref (string or null), finding_type (string; includes "entrenchment"; required for every entrenchment finding). Cause: prior act or null. Threshold from genesis-params (confirmed `"2/3"`).
 - `seat.appeal` — finding_ref (string), appellant_key (string), grounds (string). Cause: seat.finding (required).
 - `seat.vacate` — subject_key (string), reason (string), inactivity_days (integer or null). Cause: seat.finding or inactivity evidence.
 - `seat.replace` — trigger_type (string: signer_floor / committee_floor / unbalanced), signer_floor (integer), committee_floor (integer), current_counts (object). Cause: floor breach or finding.unbalanced (required). (was `seat.replace.trigger`)
 - `finding.unbalanced` — description (string), evidence_hash (string). Cause: observed pattern (required).
-- `founder.sunset` — sunset_date (string), role (string). Cause: prior policy or null. (Event exists; exact sunset rule and remedy path remain draft in `DECISIONS-1-16.md`.)
+- `founder.review` — review_id (string), due_date (string), published_at (string), roles (array of objects: role (string), holder_key (string), decision (string: sunset / continue), reasons (string; for continue, the unfinished work and the reasons), criteria (array of strings; measurable criteria), next_checkpoint (string or null), evidence_hash (string)). Cause: genesis.publication or prior founder.review (required). Public Sunset Review four years after Genesis Publication; a second continuation is published as a further `founder.review` whose due_date is the prior checkpoint. A sunset decision has null next_checkpoint.
+- `founder.objection` — review_id (string), role (string), threshold_met (boolean; true when the petition meets FP.3.4, 1,000 verified Freeholders), window_closes (string; 60 days after publication of the continuation). Cause: founder.review (required). Aggregate only; no Freeholder identities.
+- `founder.sunset` — role (string), holder_key (string), sunset_date (string), successor_key (string or null; designated non-Founder successor under Decision 16; null only when the interim supermajority retires), mode (string: scheduled / review / missed_deadline / finding), cause (string). Event cause: published sunset schedule for `scheduled`; founder.review for `review`; genesis.publication or founder.review for `missed_deadline`; seat.finding for `finding` (required). `scheduled` publishes the sunset date; the other modes record the transfer or retirement. Confirmed Founder sunset in `DECISIONS-1-16.md`. Never affects Freeholder rights, votes or funds.
 
 ## Court
 

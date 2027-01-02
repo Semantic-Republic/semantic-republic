@@ -37,7 +37,7 @@ below the decisions. Items under “Not yet confirmed” still need exact wordin
 
 15. **Earliest public-anchor tie-break.** Only a public anchor counts; time is the chain’s own block time; private dry-run never counts. When public-anchor times are equal, the **default** is a pre-published coin-flip: before any race, publish the tie-break chain and a future block height on the Open Record (`tie_rule.height`); one bit of that block hash decides; if the height is missed, use the next published height on the same chain. **`merge.ratify` is optional** when both sides prefer a signed merge over the flip.
 
-16. **USA-seed Founder oath and seats.** USA-seed Founders (and starter-mode operators holding signer slots) publish a signed oath of their jurisdiction before any signer slot. Oath is a civic public signed commitment, not a legal office. Fixed Charter text with jurisdiction slot. False attestation recourse via `seat.finding`. Seats vacated by finding, death, incapacity, abandonment or inactivity. No inheritance. Attrition default; replacement only on published floor trigger. Roles move to non-Founders before floor. Interim supermajority until Civic Court; handover retires interim rule. Equivalent oath required from a merging jurisdiction (checklist step 15a).
+16. **USA-seed Founder oath and seats.** USA-seed Founders (and starter-mode operators holding signer slots) publish a signed oath of their jurisdiction before any signer slot. Oath is a civic public signed commitment, not a legal office. Fixed Charter text with jurisdiction slot. False attestation recourse via `seat.finding`. Seats vacated by finding, death, incapacity, abandonment or inactivity. No inheritance. Attrition default; replacement only on published floor trigger. Roles move to non-Founders before floor. Interim supermajority until Civic Court; handover retires interim rule. Equivalent oath required from a merging jurisdiction (checklist step 15a). Founder-held roles end under the confirmed Founder sunset below.
 
 ---
 
@@ -50,9 +50,28 @@ below the decisions. Items under “Not yet confirmed” still need exact wordin
 - **Organization independence** (≥3 span for the tally committee): independence means **per-ceremony key-holding groups**. Legal entities and non-legal standing teams may take part in a ceremony only as key-holding groups for that election—not as standing political brands or factions. Each member’s group mapping is self-published on the Open Record before the ceremony; false mapping is challenged via `seat.finding`. If the member set spans fewer than three independent groups, the tally is void and a new ceremony is required (test 42).
 - **Equal-time tie-break:** coin-flip default as in Decision 15; `merge.ratify` optional.
 - **`fee_wallet_cap`:** **US$50 per wallet per calendar month** (founding default; Ordinary under FP.1.5); several small fee wallets as a temporary network-fee bridge (Decision 14).
+- `founder_review_years: 4` (Sunset Review due this many years after Genesis Publication)
+- `continuation_max_months: 12` (longest single continuation of a Founder-held role)
+- `continuation_max_count: 2` (continuations per Founder-held role; hard stop six years after Genesis Publication)
+- `review_grace_days: 30` (after the Sunset Review due date; then automatic transfer)
+- `objection_window_days: 60` (Freeholder objections to a continuation; FP.3.4 petition threshold)
+
+---
+
+## Confirmed: Founder sunset (extends Decision 16; binding)
+
+Sunset is the default. This section governs Founder-held roles; it does not set an end date for the Founding Phase (FP.3.1). Ratification ends Founding Steward powers if it comes first (FP.5.6, FP.10).
+
+1. **Published sunset dates.** Every Founder-held role (signer slot, tally seat, interim supermajority, and any other Founder-held role) has a sunset date published on the Open Record as `founder.sunset` with mode `scheduled`. An earlier published date stands.
+2. **Sunset Review.** Four years (`founder_review_years`) after Genesis Publication, the Founders publish a public Sunset Review on the Open Record (`founder.review`) covering every remaining Founder-held role. By default, every remaining Founder role passes to the non-Founder successor already designated under Decision 16, and the interim supermajority retires.
+3. **Continuation.** A Founder keeps a role only by publishing a Continuation Statement for that role: the unfinished work and the reasons (in `reasons`), measurable `criteria`, and a `next_checkpoint` no more than `continuation_max_months` (12) out. The first continuation is published with the Sunset Review. At most `continuation_max_count` (2) continuations per role. A second continuation requires that the first checkpoint's criteria are met and is published no later than that checkpoint. Six years after Genesis Publication is the hard stop; no continuation, objection or vote extends past it. At a checkpoint without a valid further continuation, the role passes to its successor.
+4. **Freeholder objections.** Each continuation opens an objection window of `objection_window_days` (60) from its publication; objections are recorded as `founder.objection`. If a petition meets the FP.3.4 threshold (1,000 verified Freeholders, one nullifier per Freeholder per petition), Freeholders vote on that continuation, one person, one vote (FP.5.1); the vote is called within 30 days of a valid petition (FP.3.4). If Freeholders reject the continuation, the role passes to its designated successor. FP.2.2: Founders build the house; Freeholders decide whether to live in it.
+5. **Automatic remedy.** If the Sunset Review is not published within `review_grace_days` (30) after its due date, or a checkpoint's criteria are not met, the miss is recorded publicly and the role passes to its successor automatically as `founder.sunset` with mode `missed_deadline`, with no vote needed (Decision 12 self-running gates). The interim supermajority retires instead.
+6. **Entrenchment.** If a Founder blocks or stalls a handover act without a published cause, anyone may raise `seat.finding` with `finding_type` "entrenchment". Until the Civic Court exists, the finding is decided by two-thirds of the Founders who are not involved; involved Founders are excluded from the vote. Once the Civic Court exists, it decides. An upheld finding vacates the seat (`seat.vacate`), revokes the holder's keys for that role (`key.revoke`, FP.6.7(d)), and passes the role to its designated successor (`founder.sunset`, mode `finding`). Charter remedies for breach apply: recorded breach (FP.9.4), removal for cause (FP.6.7(b); extending one's own term or powers is prohibited by FP.6.4(f)), Freeholder recall (FP.6.7(c)), and the remedies of EA.11(c) where that clause applies.
+7. **Freeholders untouched.** Sunset never touches Freeholder rights, votes or funds (Invariant 16).
 
 ---
 
 ## Not yet confirmed
 
-- **Founder sunset.** Direction: handover must not stall on Founder inactivity (floors and the inactivity window already vacate and replace); a public four-year review after Genesis Publication; remedy for entrenchment or blocking handover without a published legitimate cause. Legitimate unfinished work (for example growth or adoption still incomplete) must be publishable with reasons and a next checkpoint so the review cannot be used as a blunt weapon. Exact sunset event fields and remedy path are not yet confirmed.
+None.

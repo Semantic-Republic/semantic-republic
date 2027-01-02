@@ -11,8 +11,8 @@ seat.vacate event whose cause is inactivity evidence.
 Inactivity pauses a seat only. It never touches funds (Invariant 16, "Pause, not funds"), so
 every report states funds_affected: false.
 
-This tool does not decide the Founder sunset rule. The sunset event fields and remedy path in
-docs/tech/DECISIONS-1-16.md remain unconfirmed and are not evaluated here.
+The confirmed Founder sunset rule in docs/tech/DECISIONS-1-16.md is evaluated separately by
+tools/founder_sunset_check.py.
 
 Roster file (JSON):
   {

@@ -4,7 +4,7 @@
 export type ScalarSchemaType = "string" | "integer" | "number" | "boolean";
 
 export interface JsonSchemaProperty {
-  type: ScalarSchemaType | "object" | "array";
+  type: ScalarSchemaType | "object" | "array" | readonly [ScalarSchemaType, "null"];
   description?: string;
   enum?: readonly (string | number | boolean)[];
   properties?: Record<string, JsonSchemaProperty>;
@@ -439,6 +439,91 @@ export const EVENT_SCHEMAS: readonly EventTypeSchema[] = [
     },
   },
 
+  // Founder seats and sunset (docs/tech/event-registry.md; Decision 16)
+  {
+    type: "seat.finding",
+    description: "Finding concerning a seat holder, including entrenchment through blocking or stalling a handover.",
+    causeRequired: false,
+    bodySchema: {
+      type: "object",
+      properties: {
+        subject_key: { type: "string", description: "Key identifier of the seat holder subject to the finding." },
+        reasons: { type: "string", description: "Published reasons for the finding." },
+        standard: { type: "string", description: "Standard applied by the finding." },
+        voters: { type: "array", description: "Eligible voters deciding the finding.", items: { type: "string", description: "Voter key identifier." } },
+        votes_for: { type: "integer", description: "Votes in favor of the finding." },
+        votes_total: { type: "integer", description: "Eligible voters counted, excluding involved Founders for an interim entrenchment finding." },
+        appeal_ref: { type: ["string", "null"], description: "Reference to an appeal, or null." },
+        finding_type: { type: "string", description: 'Kind of finding, including "entrenchment" for blocking or stalling a handover without a published cause.' },
+      },
+      required: ["subject_key", "reasons", "standard", "voters", "votes_for", "votes_total", "appeal_ref"],
+    },
+  },
+  {
+    type: "founder.review",
+    description: "Public Sunset Review of Founder-held roles or a published continuation.",
+    causeRequired: true,
+    bodySchema: {
+      type: "object",
+      properties: {
+        review_id: { type: "string", description: "Review identifier." },
+        due_date: { type: "string", description: "Date the review is due." },
+        published_at: { type: "string", description: "Date or UTC timestamp of publication." },
+        roles: {
+          type: "array",
+          description: "Decisions for Founder-held roles.",
+          items: {
+            type: "object",
+            description: "Sunset or continuation decision for one Founder-held role.",
+            properties: {
+              role: { type: "string", description: "Founder-held role." },
+              holder_key: { type: "string", description: "Key identifier of the Founder holding the role." },
+              decision: { type: "string", description: "Review decision.", enum: ["sunset", "continue"] },
+              reasons: { type: "string", description: "Reasons for the decision; for a continuation, the unfinished work and the reasons." },
+              criteria: { type: "array", description: "Measurable criteria for the next checkpoint.", items: { type: "string", description: "Measurable criterion." } },
+              next_checkpoint: { type: ["string", "null"], description: "Next checkpoint for a continuation, or null for sunset." },
+              evidence_hash: { type: "string", description: "Hash of the supporting evidence." },
+            },
+            required: ["role", "holder_key", "decision", "reasons", "criteria", "next_checkpoint", "evidence_hash"],
+          },
+        },
+      },
+      required: ["review_id", "due_date", "published_at", "roles"],
+    },
+  },
+  {
+    type: "founder.objection",
+    description: "Aggregate Freeholder objection to the continuation of a Founder-held role.",
+    causeRequired: true,
+    bodySchema: {
+      type: "object",
+      properties: {
+        review_id: { type: "string", description: "Review publishing the contested continuation." },
+        role: { type: "string", description: "Founder-held role under objection." },
+        threshold_met: { type: "boolean", description: "Whether the petition meets the FP.3.4 threshold of 1,000 verified Freeholders." },
+        window_closes: { type: "string", description: "Date the 60-day objection window closes." },
+      },
+      required: ["review_id", "role", "threshold_met", "window_closes"],
+    },
+  },
+  {
+    type: "founder.sunset",
+    description: "Published sunset date, transfer, or retirement of a Founder-held role. Never affects Freeholder rights, votes or funds.",
+    causeRequired: true,
+    bodySchema: {
+      type: "object",
+      properties: {
+        role: { type: "string", description: "Founder-held role." },
+        holder_key: { type: "string", description: "Key identifier of the Founder holding the role." },
+        sunset_date: { type: "string", description: "Date the role ends for its Founder holder." },
+        successor_key: { type: ["string", "null"], description: "Designated non-Founder successor key identifier; null when the interim supermajority retires." },
+        mode: { type: "string", description: "Sunset mode.", enum: ["scheduled", "review", "missed_deadline", "finding"] },
+        cause: { type: "string", description: "Published basis for the sunset." },
+      },
+      required: ["role", "holder_key", "sunset_date", "successor_key", "mode", "cause"],
+    },
+  },
+
   // On-chain contract bridge event types (src/chain.ts)
   {
     type: "contract.config",
@@ -752,7 +837,8 @@ function collectFilterableFields(
   inArray: boolean,
   out: BodyFieldDescriptor[],
 ): void {
-  for (const [key, prop] of Object.entries(properties)) {
+  for (const [key, original] of Object.entries(properties)) {
+    const prop = Array.isArray(original.type) ? { ...original, type: original.type[0] as ScalarSchemaType } : original;
     const path = prefix ? `${prefix}.${key}` : key;
     if (isScalarType(prop.type)) {
       const desc: BodyFieldDescriptor = {
@@ -787,6 +873,146 @@ for (const s of EVENT_SCHEMAS) {
   const list: BodyFieldDescriptor[] = [];
   collectFilterableFields(s.bodySchema.properties, "", false, list);
   FIELDS_BY_TYPE.set(s.type, new Map(list.map((f) => [f.path, f])));
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function matchesSchemaType(value: unknown, type: string): boolean {
+  switch (type) {
+    case "null": return value === null;
+    case "string": return typeof value === "string";
+    case "boolean": return typeof value === "boolean";
+    case "integer": return typeof value === "number" && Number.isInteger(value);
+    case "number": return typeof value === "number" && Number.isFinite(value);
+    case "array": return Array.isArray(value);
+    case "object": return isRecord(value);
+    default: return false;
+  }
+}
+
+function validDate(value: unknown): boolean {
+  if (typeof value !== "string") return false;
+  const m = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?Z)?$/.exec(value);
+  if (!m) return false;
+  const day = new Date(m[1] + "T00:00:00Z");
+  if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== m[1]) return false;
+  if (m[2] !== undefined) {
+    return Number(m[2]) < 24 && Number(m[3]) < 60 && Number(m[4]) < 60;
+  }
+  return true;
+}
+
+function checkBody(value: unknown, schema: JsonSchemaProperty | BodyJsonSchema, path: string, errors: string[]): void {
+  const types: readonly string[] = typeof schema.type === "string" ? [schema.type] : schema.type;
+  if (!types.some((t) => matchesSchemaType(value, t))) {
+    errors.push(path + ": expected " + types.join(" or "));
+    return;
+  }
+  if (value === null) return;
+  if ("enum" in schema && schema.enum && !schema.enum.includes(value as string | number | boolean)) {
+    errors.push(path + ": value is not one of " + schema.enum.join(", "));
+  }
+  if (Array.isArray(value)) {
+    if ("items" in schema && schema.items) {
+      const items = schema.items;
+      value.forEach((item, i) => checkBody(item, items, path + "." + i, errors));
+    }
+  } else if (isRecord(value)) {
+    for (const key of schema.required ?? []) {
+      if (!Object.prototype.hasOwnProperty.call(value, key) || value[key] === undefined) {
+        errors.push(path + "." + key + ": required field is missing");
+      }
+    }
+    for (const [key, prop] of Object.entries(schema.properties ?? {})) {
+      if (Object.prototype.hasOwnProperty.call(value, key) && value[key] !== undefined) {
+        checkBody(value[key], prop, path + "." + key, errors);
+      }
+    }
+    if ("additionalProperties" in schema && schema.additionalProperties === false) {
+      for (const key of Object.keys(value)) {
+        if (!Object.prototype.hasOwnProperty.call(schema.properties ?? {}, key)) {
+          errors.push(path + "." + key + ": unknown field");
+        }
+      }
+    }
+  }
+}
+
+/** Validate a Founder seat or sunset event body; return an empty list when valid. */
+export function validateFounderEventBody(type: string, body: unknown): string[] {
+  if (!["seat.finding", "founder.review", "founder.objection", "founder.sunset"].includes(type)) {
+    return ["unknown Founder event type: " + type];
+  }
+  const schema = SCHEMA_BY_TYPE.get(type)!;
+  const errors: string[] = [];
+  checkBody(body, schema.bodySchema, "body", errors);
+  if (errors.length > 0 || !isRecord(body)) return errors;
+
+  const requiredText = (obj: Record<string, unknown>, fields: string[], path: string) => {
+    for (const field of fields) {
+      const v = obj[field];
+      if (typeof v === "string" && v.trim() === "") errors.push(path + "." + field + ": must not be empty");
+    }
+  };
+  const dates = (obj: Record<string, unknown>, fields: string[], path: string) => {
+    for (const field of fields) {
+      if (obj[field] !== null && obj[field] !== undefined && !validDate(obj[field])) {
+        errors.push(path + "." + field + ": expected YYYY-MM-DD or UTC timestamp");
+      }
+    }
+  };
+
+  if (type === "founder.sunset") {
+    requiredText(body, ["role", "holder_key", "cause"], "body");
+    dates(body, ["sunset_date"], "body");
+    if (body.role === "interim_supermajority") {
+      if (body.successor_key !== null) errors.push("body.successor_key: interim supermajority retires and requires null");
+    } else if (typeof body.successor_key !== "string" || body.successor_key.trim() === "") {
+      errors.push("body.successor_key: designated non-Founder successor is required");
+    } else if (body.successor_key === body.holder_key) {
+      errors.push("body.successor_key: successor must differ from the holder");
+    }
+  } else if (type === "founder.review") {
+    requiredText(body, ["review_id"], "body");
+    dates(body, ["due_date", "published_at"], "body");
+    const seen = new Set<string>();
+    (body.roles as Record<string, unknown>[]).forEach((r, i) => {
+      const path = "body.roles." + i;
+      requiredText(r, ["role", "holder_key", "evidence_hash"], path);
+      dates(r, ["next_checkpoint"], path);
+      if (seen.has(r.role as string)) errors.push(path + ".role: duplicate role");
+      seen.add(r.role as string);
+      const criteria = r.criteria as string[];
+      if (r.decision === "continue") {
+        requiredText(r, ["reasons"], path);
+        if (criteria.length === 0 || criteria.some((c) => c.trim() === "")) {
+          errors.push(path + ".criteria: continuation requires measurable criteria");
+        }
+        if (r.next_checkpoint === null) errors.push(path + ".next_checkpoint: continuation requires a checkpoint");
+      } else if (r.next_checkpoint !== null) {
+        errors.push(path + ".next_checkpoint: sunset requires null");
+      }
+    });
+  } else if (type === "founder.objection") {
+    requiredText(body, ["review_id", "role"], "body");
+    dates(body, ["window_closes"], "body");
+  } else if (type === "seat.finding") {
+    requiredText(body, ["subject_key", "reasons", "standard", "finding_type"], "body");
+    const votesFor = body.votes_for as number;
+    const votesTotal = body.votes_total as number;
+    if (votesFor < 0 || votesTotal < 0 || votesFor > votesTotal) {
+      errors.push("body.votes_for: votes must satisfy 0 <= votes_for <= votes_total");
+    }
+    if (body.finding_type === "entrenchment") {
+      const voters = body.voters as string[];
+      if (voters.includes(body.subject_key as string)) {
+        errors.push("body.voters: the subject of an entrenchment finding cannot vote");
+      }
+    }
+  }
+  return errors;
 }
 
 /** Look up an event type's schema in the registry. */
