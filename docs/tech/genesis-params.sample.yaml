@@ -1,7 +1,8 @@
 # Sample genesis-params.yaml
 # Confirmed: signer_floor, committee_floor, inactivity_days, seat_finding_threshold,
 # founder_review_years, continuation_max_months, continuation_max_count, review_grace_days,
-# objection_window_days.
+# objection_window_days, entrenchment_panel_size, successor_designation_years,
+# objection_threshold_pct.
 # fee_wallet_cap remains deferred until public anchoring is near.
 # Hash of the full file is published as params.publish before any signing.
 
@@ -56,6 +57,9 @@ continuation_max_months: 12
 continuation_max_count: 2
 review_grace_days: 30
 objection_window_days: 60
+entrenchment_panel_size: 21
+successor_designation_years: 3
+objection_threshold_pct: 10
 
 # Equal-time public-anchor tie-break (Decision 15): before any race, publish
 # tie_rule.height on the Open Record naming chain + future block height.

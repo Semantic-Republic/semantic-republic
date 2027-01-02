@@ -455,6 +455,10 @@ export const EVENT_SCHEMAS: readonly EventTypeSchema[] = [
         votes_total: { type: "integer", description: "Eligible voters counted, excluding involved Founders for an interim entrenchment finding." },
         appeal_ref: { type: ["string", "null"], description: "Reference to an appeal, or null." },
         finding_type: { type: "string", description: 'Kind of finding, including "entrenchment" for blocking or stalling a handover without a published cause.' },
+        decided_by: { type: "string", description: "Body deciding the finding.", enum: ["interim_supermajority", "freeholder_panel", "civic_court"] },
+        panel_ref: { type: "string", description: "Panel identifier of the panel.draw for a Freeholder panel decision." },
+        result: { type: "string", description: "Result of the finding.", enum: ["upheld", "dismissed"] },
+        tally_proof: { type: "string", description: "Zero-knowledge proof of the anonymous Freeholder panel tally." },
       },
       required: ["subject_key", "reasons", "standard", "voters", "votes_for", "votes_total", "appeal_ref"],
     },
@@ -500,7 +504,10 @@ export const EVENT_SCHEMAS: readonly EventTypeSchema[] = [
       properties: {
         review_id: { type: "string", description: "Review publishing the contested continuation." },
         role: { type: "string", description: "Founder-held role under objection." },
-        threshold_met: { type: "boolean", description: "Whether the petition meets the FP.3.4 threshold of 1,000 verified Freeholders." },
+        threshold_met: { type: "boolean", description: "Whether the petition meets the lesser of 1,000 and 10% of verified Freeholders." },
+        verified_freeholders: { type: "integer", description: "Verified Freeholders when the continuation was published." },
+        signatures: { type: "integer", description: "Verified Freeholders signing the petition." },
+        threshold: { type: "integer", description: "Signatures required to call a vote." },
         window_closes: { type: "string", description: "Date the 60-day objection window closes." },
       },
       required: ["review_id", "role", "threshold_met", "window_closes"],
@@ -516,12 +523,291 @@ export const EVENT_SCHEMAS: readonly EventTypeSchema[] = [
         role: { type: "string", description: "Founder-held role." },
         holder_key: { type: "string", description: "Key identifier of the Founder holding the role." },
         sunset_date: { type: "string", description: "Date the role ends for its Founder holder." },
-        successor_key: { type: ["string", "null"], description: "Designated non-Founder successor key identifier; null when the interim supermajority retires." },
+        successor_key: { type: ["string", "null"], description: "Designated non-Founder successor key identifier; null when the interim supermajority retires or replacement is pending." },
+        replacement_pending: { type: "boolean", description: "Whether the normal replacement process must supply a missing successor." },
         mode: { type: "string", description: "Sunset mode.", enum: ["scheduled", "review", "missed_deadline", "finding"] },
         cause: { type: "string", description: "Published basis for the sunset." },
       },
       required: ["role", "holder_key", "sunset_date", "successor_key", "mode", "cause"],
     },
+  },
+
+  {
+    "type": "founder.designate",
+    "description": "Designation of a non-Founder successor for a Founder-held role.",
+    "causeRequired": true,
+    "bodySchema": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "description": "Founder-held role."
+        },
+        "holder_key": {
+          "type": "string",
+          "description": "Key identifier of the outgoing Founder."
+        },
+        "successor_key": {
+          "type": "string",
+          "description": "Key identifier of the designated non-Founder successor."
+        },
+        "designated_at": {
+          "type": "string",
+          "description": "Date or UTC timestamp of the designation."
+        },
+        "designated_by": {
+          "type": "array",
+          "description": "Bodies or persons approving the designation; not solely the outgoing holder (TR-9).",
+          "items": {
+            "type": "string"
+          }
+        },
+        "approval_ref": {
+          "type": "string",
+          "description": "Reference to the approving decision."
+        }
+      },
+      "required": [
+        "role",
+        "holder_key",
+        "successor_key",
+        "designated_at",
+        "designated_by",
+        "approval_ref"
+      ]
+    }
+  },
+  {
+    "type": "founder.miss",
+    "description": "Public record of a missed successor designation or checkpoint.",
+    "causeRequired": true,
+    "bodySchema": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "description": "Founder-held role."
+        },
+        "holder_key": {
+          "type": "string",
+          "description": "Key identifier of the Founder holding the role."
+        },
+        "miss_type": {
+          "type": "string",
+          "description": "Kind of missed deadline.",
+          "enum": [
+            "successor_designation",
+            "checkpoint"
+          ]
+        },
+        "due_date": {
+          "type": "string",
+          "description": "Missed deadline."
+        },
+        "recorded_at": {
+          "type": "string",
+          "description": "Date or UTC timestamp when the miss was recorded."
+        },
+        "replacement_process": {
+          "type": "string",
+          "description": "Replacement process triggered; FP.6.7(a), seat.replace, or none for a checkpoint miss."
+        }
+      },
+      "required": [
+        "role",
+        "holder_key",
+        "miss_type",
+        "due_date",
+        "recorded_at",
+        "replacement_process"
+      ]
+    }
+  },
+  {
+    "type": "founder.explain",
+    "description": "One explanation for a missed checkpoint, counted as the role's next continuation.",
+    "causeRequired": true,
+    "bodySchema": {
+      "type": "object",
+      "properties": {
+        "review_id": {
+          "type": "string",
+          "description": "Identifier used for objections to this continuation."
+        },
+        "role": {
+          "type": "string",
+          "description": "Founder-held role."
+        },
+        "holder_key": {
+          "type": "string",
+          "description": "Key identifier of the Founder holding the role."
+        },
+        "checkpoint": {
+          "type": "string",
+          "description": "Missed checkpoint."
+        },
+        "published_at": {
+          "type": "string",
+          "description": "Date or UTC timestamp of publication."
+        },
+        "reasons": {
+          "type": "string",
+          "description": "Explanation for the missed checkpoint."
+        },
+        "next_checkpoint": {
+          "type": "string",
+          "description": "New checkpoint date."
+        },
+        "criteria": {
+          "type": "array",
+          "description": "Measurable criteria; if omitted, the previous checkpoint criteria carry forward.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "evidence_hash": {
+          "type": "string",
+          "description": "Hash of supporting evidence."
+        }
+      },
+      "required": [
+        "review_id",
+        "role",
+        "holder_key",
+        "checkpoint",
+        "published_at",
+        "reasons",
+        "next_checkpoint"
+      ]
+    }
+  },
+  {
+    "type": "panel.request",
+    "description": "Opening of an entrenchment case and commitment to a future Freeholder panel draw.",
+    "causeRequired": false,
+    "bodySchema": {
+      "type": "object",
+      "properties": {
+        "panel_id": {
+          "type": "string",
+          "description": "Panel case identifier."
+        },
+        "subject_key": {
+          "type": "string",
+          "description": "Key identifier of the Founder subject to the finding."
+        },
+        "role": {
+          "type": "string",
+          "description": "Founder-held role concerned."
+        },
+        "reasons": {
+          "type": "string",
+          "description": "Published grounds for the entrenchment finding."
+        },
+        "chain": {
+          "type": "string",
+          "description": "Anchoring chain supplying the future block."
+        },
+        "future_block_height": {
+          "type": "integer",
+          "description": "Future block height fixed before the draw."
+        },
+        "snapshot_seq": {
+          "type": "integer",
+          "description": "Open Record sequence at which the eligible set was frozen."
+        },
+        "eligible_set_root": {
+          "type": "string",
+          "description": "Commitment root of eligible anonymous case-specific nullifiers."
+        },
+        "eligible_count": {
+          "type": "integer",
+          "description": "Number of eligible active Freeholders after exclusions."
+        },
+        "panel_size": {
+          "type": "integer",
+          "description": "Number of panelists to draw."
+        },
+        "exclusion_proof": {
+          "type": "string",
+          "description": "Proof that the set contains only active Freeholders and excludes Founders and involved persons."
+        }
+      },
+      "required": [
+        "panel_id",
+        "subject_key",
+        "role",
+        "reasons",
+        "chain",
+        "future_block_height",
+        "snapshot_seq",
+        "eligible_set_root",
+        "eligible_count",
+        "panel_size",
+        "exclusion_proof"
+      ]
+    }
+  },
+  {
+    "type": "panel.draw",
+    "description": "Verifiable draw of an anonymous Freeholder panel for an entrenchment finding.",
+    "causeRequired": true,
+    "bodySchema": {
+      "type": "object",
+      "properties": {
+        "panel_id": {
+          "type": "string",
+          "description": "Panel case identifier."
+        },
+        "chain": {
+          "type": "string",
+          "description": "Anchoring chain supplying the block."
+        },
+        "block_height": {
+          "type": "integer",
+          "description": "Block height used for the draw."
+        },
+        "block_hash": {
+          "type": "string",
+          "description": "Hash of the block supplying public randomness."
+        },
+        "seed": {
+          "type": "string",
+          "description": "Seed derived from the panel identifier and block hash."
+        },
+        "eligible_set_root": {
+          "type": "string",
+          "description": "Commitment root frozen by panel.request."
+        },
+        "panel_commitment": {
+          "type": "string",
+          "description": "Commitment to the anonymous drawn panel."
+        },
+        "panel_size": {
+          "type": "integer",
+          "description": "Number of panelists drawn."
+        },
+        "draw_proof": {
+          "type": "string",
+          "description": "Zero-knowledge proof that the committed panel is the correct draw."
+        },
+        "missed_block_height": {
+          "type": "integer",
+          "description": "Originally requested block height, if that height was missed."
+        }
+      },
+      "required": [
+        "panel_id",
+        "chain",
+        "block_height",
+        "block_hash",
+        "seed",
+        "eligible_set_root",
+        "panel_commitment",
+        "panel_size",
+        "draw_proof"
+      ]
+    }
   },
 
   // On-chain contract bridge event types (src/chain.ts)
@@ -942,7 +1228,8 @@ function checkBody(value: unknown, schema: JsonSchemaProperty | BodyJsonSchema, 
 
 /** Validate a Founder seat or sunset event body; return an empty list when valid. */
 export function validateFounderEventBody(type: string, body: unknown): string[] {
-  if (!["seat.finding", "founder.review", "founder.objection", "founder.sunset"].includes(type)) {
+  if (!["seat.finding", "founder.review", "founder.objection", "founder.sunset", "founder.designate",
+        "founder.miss", "founder.explain", "panel.request", "panel.draw"].includes(type)) {
     return ["unknown Founder event type: " + type];
   }
   const schema = SCHEMA_BY_TYPE.get(type)!;
@@ -964,11 +1251,20 @@ export function validateFounderEventBody(type: string, body: unknown): string[] 
     }
   };
 
+  for (const field of ["verified_freeholders", "signatures", "threshold", "future_block_height",
+    "snapshot_seq", "eligible_count", "block_height", "missed_block_height"]) {
+    if (typeof body[field] === "number" && (body[field] as number) < 0) {
+      errors.push("body." + field + ": must not be negative");
+    }
+  }
+
   if (type === "founder.sunset") {
     requiredText(body, ["role", "holder_key", "cause"], "body");
     dates(body, ["sunset_date"], "body");
     if (body.role === "interim_supermajority") {
       if (body.successor_key !== null) errors.push("body.successor_key: interim supermajority retires and requires null");
+    } else if (body.successor_key === null && body.replacement_pending === true) {
+      // The normal replacement process supplies the missing successor.
     } else if (typeof body.successor_key !== "string" || body.successor_key.trim() === "") {
       errors.push("body.successor_key: designated non-Founder successor is required");
     } else if (body.successor_key === body.holder_key) {
@@ -998,6 +1294,18 @@ export function validateFounderEventBody(type: string, body: unknown): string[] 
   } else if (type === "founder.objection") {
     requiredText(body, ["review_id", "role"], "body");
     dates(body, ["window_closes"], "body");
+    const counts = ["verified_freeholders", "signatures", "threshold"];
+    if (counts.some((f) => body[f] !== undefined)) {
+      if (!counts.every((f) => body[f] !== undefined)) {
+        errors.push("body.threshold: verified_freeholders, signatures and threshold are recorded together");
+      } else {
+        const expected = objectionThreshold(body.verified_freeholders as number);
+        if (body.threshold !== expected) errors.push("body.threshold: expected " + expected);
+        if (body.threshold_met !== ((body.signatures as number) >= expected)) {
+          errors.push("body.threshold_met: does not match the objection threshold");
+        }
+      }
+    }
   } else if (type === "seat.finding") {
     requiredText(body, ["subject_key", "reasons", "standard", "finding_type"], "body");
     const votesFor = body.votes_for as number;
@@ -1011,8 +1319,99 @@ export function validateFounderEventBody(type: string, body: unknown): string[] 
         errors.push("body.voters: the subject of an entrenchment finding cannot vote");
       }
     }
+  } else if (type === "founder.designate") {
+    requiredText(body, ["role", "holder_key", "successor_key", "approval_ref"], "body");
+    dates(body, ["designated_at"], "body");
+    const by = body.designated_by as string[];
+    if (!by.some((x) => x.trim() !== "" && x !== body.holder_key)) {
+      errors.push("body.designated_by: successor cannot be designated solely by the outgoing holder (TR-9)");
+    }
+    if (body.successor_key === body.holder_key) {
+      errors.push("body.successor_key: successor must differ from the holder");
+    }
+    if (body.role === "interim_supermajority") {
+      errors.push("body.role: interim supermajority retires and has no successor");
+    }
+  } else if (type === "founder.miss") {
+    requiredText(body, ["role", "holder_key", "replacement_process"], "body");
+    dates(body, ["due_date", "recorded_at"], "body");
+    if (body.miss_type === "successor_designation") {
+      const day = (v: unknown) => String(v).slice(0, 10);
+      if (day(body.recorded_at) <= day(body.due_date)) {
+        errors.push("body.recorded_at: a missing successor is recorded after the designation deadline");
+      }
+      const expected = /^founding_steward_([1-9]|1[0-2])$/.test(body.role as string) ? "FP.6.7(a)" : "seat.replace";
+      if (body.replacement_process !== expected) {
+        errors.push("body.replacement_process: expected " + expected);
+      }
+    }
+  } else if (type === "founder.explain") {
+    requiredText(body, ["review_id", "role", "holder_key", "reasons"], "body");
+    dates(body, ["checkpoint", "published_at", "next_checkpoint"], "body");
+    if (errors.length === 0) {
+      const day = (v: unknown) => new Date(String(v).slice(0, 10) + "T00:00:00Z");
+      const checkpoint = day(body.checkpoint);
+      const published = day(body.published_at);
+      const next = day(body.next_checkpoint);
+      const elapsed = (published.getTime() - checkpoint.getTime()) / 86_400_000;
+      if (elapsed < 0 || elapsed > 30) {
+        errors.push("body.published_at: explanation must be published within 30 days of the missed checkpoint");
+      }
+      const year = checkpoint.getUTCFullYear() + 1;
+      const month = checkpoint.getUTCMonth();
+      const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+      const limit = new Date(Date.UTC(year, month, Math.min(checkpoint.getUTCDate(), last)));
+      if (next <= published) errors.push("body.next_checkpoint: must be after publication");
+      if (next > limit) errors.push("body.next_checkpoint: must be no more than 12 months after the missed checkpoint");
+    }
+    if (Array.isArray(body.criteria)) {
+      const criteria = body.criteria as string[];
+      if (criteria.length === 0 || criteria.some((c) => c.trim() === "")) {
+        errors.push("body.criteria: must contain measurable criteria when present");
+      }
+    }
+  } else if (type === "panel.request" || type === "panel.draw") {
+    requiredText(body, Object.keys(body).filter((k) => typeof body[k] === "string"), "body");
+    if (body.panel_size !== 21) errors.push("body.panel_size: expected 21");
+    if (type === "panel.request" && (body.eligible_count as number) < 21) {
+      errors.push("body.eligible_count: at least 21 eligible active Freeholders are required");
+    }
+    if (type === "panel.draw" && body.missed_block_height !== undefined &&
+        (body.block_height as number) <= (body.missed_block_height as number)) {
+      errors.push("body.block_height: must follow the missed block height");
+    }
+  }
+
+  if (type === "founder.sunset" && body.replacement_pending === true && body.successor_key !== null) {
+    errors.push("body.replacement_pending: requires a null successor");
+  }
+  if (type === "seat.finding") {
+    if (body.decided_by === "freeholder_panel") {
+      if (body.finding_type !== "entrenchment") {
+        errors.push("body.finding_type: a Freeholder panel decides entrenchment findings");
+      }
+      for (const field of ["panel_ref", "result", "tally_proof"]) {
+        if (body[field] === undefined) errors.push("body." + field + ": required for a Freeholder panel decision");
+      }
+      requiredText(body, ["panel_ref", "tally_proof"], "body");
+      if ((body.voters as unknown[]).length !== 0) {
+        errors.push("body.voters: Freeholder panelists must remain anonymous");
+      }
+      if (body.votes_total !== 21) errors.push("body.votes_total: expected the full panel of 21");
+      const upheld = 3 * (body.votes_for as number) >= 2 * 21;
+      if (body.result !== undefined && body.result !== (upheld ? "upheld" : "dismissed")) {
+        errors.push("body.result: does not match the panel's two-thirds rule");
+      }
+    } else if (body.panel_ref !== undefined || body.tally_proof !== undefined) {
+      errors.push("body.decided_by: panel fields require decided_by freeholder_panel");
+    }
   }
   return errors;
+}
+
+/** Objection petition threshold: lesser of 1,000 and 10% of verified Freeholders, minimum one. */
+export function objectionThreshold(verifiedFreeholders: number): number {
+  return Math.min(1000, Math.max(1, Math.ceil(verifiedFreeholders / 10)));
 }
 
 /** Look up an event type's schema in the registry. */

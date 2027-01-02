@@ -7,6 +7,7 @@ import {
   buildSchemasResponse,
   buildSearchFacetsResponse,
   getFilterableFields,
+  objectionThreshold,
   validateFounderEventBody,
 } from "../src/schemas.js";
 
@@ -94,10 +95,10 @@ test("Founder sunset events appear in schemas and facets and support field filte
   const expected: Record<string, string[]> = {
     "founder.review": ["review_id", "due_date", "published_at", "roles.role", "roles.holder_key",
       "roles.decision", "roles.reasons", "roles.criteria", "roles.next_checkpoint", "roles.evidence_hash"],
-    "founder.objection": ["review_id", "role", "threshold_met", "window_closes"],
-    "founder.sunset": ["role", "holder_key", "sunset_date", "successor_key", "mode", "cause"],
+    "founder.objection": ["review_id", "role", "threshold_met", "verified_freeholders", "signatures", "threshold", "window_closes"],
+    "founder.sunset": ["role", "holder_key", "sunset_date", "successor_key", "replacement_pending", "mode", "cause"],
     "seat.finding": ["subject_key", "reasons", "standard", "voters", "votes_for", "votes_total",
-      "appeal_ref", "finding_type"],
+      "appeal_ref", "finding_type", "decided_by", "panel_ref", "result", "tally_proof"],
   };
   const schemas = buildSchemasResponse();
   const facets = buildSearchFacetsResponse(Object.keys(expected).join(","));
@@ -132,4 +133,129 @@ test("Founder sunset events appear in schemas and facets and support field filte
     assert.ok(result.ok, JSON.stringify(result));
     if (result.ok) assert.equal(result.value.length, count, type + " " + JSON.stringify(fields));
   }
+});
+
+
+test("Founder successors, Steward seats, explanations and objection thresholds validate", () => {
+  const designation = {
+    role: "founding_steward_1", holder_key: "founder-a", successor_key: "steward-next",
+    designated_at: "2030-01-01", designated_by: ["council:FP.6.7(a)"], approval_ref: "decision-1",
+  };
+  assert.deepEqual(validateFounderEventBody("founder.designate", designation), []);
+  assert.ok(validateFounderEventBody("founder.designate", {
+    ...designation, designated_by: ["founder-a"],
+  }).length > 0);
+  assert.deepEqual(validateFounderEventBody("founder.designate", {
+    ...designation, designated_by: ["founder-a", "council:FP.6.7(a)"],
+  }), []);
+
+  const miss = {
+    role: "founding_steward_12", holder_key: "founder-a", miss_type: "successor_designation",
+    due_date: "2030-01-01", recorded_at: "2030-01-02", replacement_process: "FP.6.7(a)",
+  };
+  assert.deepEqual(validateFounderEventBody("founder.miss", miss), []);
+  assert.ok(validateFounderEventBody("founder.miss", { ...miss, recorded_at: "2030-01-01" }).length > 0);
+  assert.ok(validateFounderEventBody("founder.miss", { ...miss, replacement_process: "seat.replace" }).length > 0);
+  assert.deepEqual(validateFounderEventBody("founder.miss", {
+    ...miss, role: "signer_slot_1", replacement_process: "seat.replace",
+  }), []);
+
+  const sunset = bodies()["founder.sunset"];
+  assert.deepEqual(validateFounderEventBody("founder.sunset", { ...sunset, role: "founding_steward_1" }), []);
+  assert.deepEqual(validateFounderEventBody("founder.sunset", {
+    ...sunset, successor_key: null, replacement_pending: true,
+  }), []);
+  assert.ok(validateFounderEventBody("founder.sunset", {
+    ...sunset, replacement_pending: true,
+  }).length > 0);
+
+  const explanation = {
+    review_id: "explanation-1", role: "signer_slot_1", holder_key: "founder-a",
+    checkpoint: "2032-01-01", published_at: "2032-01-31",
+    reasons: "The required report was delayed.", next_checkpoint: "2033-01-01",
+  };
+  assert.deepEqual(validateFounderEventBody("founder.explain", explanation), []);
+  for (const change of [
+    { published_at: "2032-02-01" }, { published_at: "2031-12-31" },
+    { reasons: "" }, { next_checkpoint: "2033-01-02" }, { criteria: [] },
+  ]) {
+    assert.ok(validateFounderEventBody("founder.explain", { ...explanation, ...change }).length > 0,
+      JSON.stringify(change));
+  }
+
+  for (const [verified, expected] of [[0, 1], [5, 1], [21, 3], [500, 50], [10000, 1000], [50000, 1000]]) {
+    assert.equal(objectionThreshold(verified), expected);
+  }
+  const objection = {
+    ...bodies()["founder.objection"], verified_freeholders: 200, signatures: 20,
+    threshold: 20, threshold_met: true,
+  };
+  assert.deepEqual(validateFounderEventBody("founder.objection", objection), []);
+  assert.ok(validateFounderEventBody("founder.objection", { ...objection, signatures: 19 }).length > 0);
+  assert.ok(validateFounderEventBody("founder.objection", { ...objection, threshold: 1000 }).length > 0);
+  const incomplete: Body = { ...objection };
+  delete incomplete.signatures;
+  assert.ok(validateFounderEventBody("founder.objection", incomplete).length > 0);
+});
+
+test("anonymous Freeholder panel draw and decision events validate and are discoverable", async () => {
+  const request = {
+    panel_id: "panel-1", subject_key: "founder-a", role: "signer_slot_1",
+    reasons: "Blocked a handover without a published cause.", chain: "anchoring-chain",
+    future_block_height: 1200, snapshot_seq: 300, eligible_set_root: "sha256:eligible",
+    eligible_count: 100, panel_size: 21, exclusion_proof: "proof:eligible",
+  };
+  const draw = {
+    panel_id: "panel-1", chain: "anchoring-chain", block_height: 1200, block_hash: "0xblock",
+    seed: "sha256:seed", eligible_set_root: "sha256:eligible",
+    panel_commitment: "commitment:panel", panel_size: 21, draw_proof: "proof:draw",
+  };
+  const finding = {
+    ...bodies()["seat.finding"], decided_by: "freeholder_panel", voters: [],
+    votes_for: 14, votes_total: 21, panel_ref: "panel-1", result: "upheld", tally_proof: "proof:tally",
+  };
+  assert.deepEqual(validateFounderEventBody("panel.request", request), []);
+  assert.deepEqual(validateFounderEventBody("panel.draw", draw), []);
+  assert.deepEqual(validateFounderEventBody("seat.finding", finding), []);
+  assert.deepEqual(validateFounderEventBody("seat.finding", {
+    ...finding, votes_for: 13, result: "dismissed",
+  }), []);
+  assert.ok(validateFounderEventBody("panel.request", { ...request, eligible_count: 20 }).length > 0);
+  assert.ok(validateFounderEventBody("panel.draw", { ...draw, panel_size: 20 }).length > 0);
+  assert.ok(validateFounderEventBody("panel.draw", { ...draw, draw_proof: "" }).length > 0);
+  assert.ok(validateFounderEventBody("panel.draw", { ...draw, missed_block_height: 1200 }).length > 0);
+  for (const change of [
+    { votes_for: 13 }, { voters: ["freeholder-a"] }, { votes_total: 20 },
+    { panel_ref: "" }, { tally_proof: "" }, { decided_by: "civic_court" },
+    { finding_type: "false_attestation" },
+  ]) {
+    assert.ok(validateFounderEventBody("seat.finding", { ...finding, ...change }).length > 0,
+      JSON.stringify(change));
+  }
+
+  const log = new RecordLog();
+  for (const [type, body] of Object.entries({
+    "panel.request": request, "panel.draw": draw, "seat.finding": finding,
+  })) {
+    await log.append({
+      type, time: "2031-03-01T00:00:00Z", actor: { kind: "system", id: "republic" },
+      body, cause: { rule: "FP.6.4(f)", charter: "Article FP" },
+    });
+  }
+  const facets = buildSearchFacetsResponse(
+    "founder.designate,founder.miss,founder.explain,panel.request,panel.draw,seat.finding");
+  assert.ok(facets.ok);
+  if (facets.ok) {
+    assert.deepEqual(facets.value.types["panel.draw"].map((f) => f.path),
+      ["panel_id", "chain", "block_height", "block_hash", "seed", "eligible_set_root",
+        "panel_commitment", "panel_size", "draw_proof", "missed_block_height"]);
+    for (const field of ["decided_by", "panel_ref", "result", "tally_proof"]) {
+      assert.ok(facets.value.types["seat.finding"].some((f) => f.path === field));
+    }
+  }
+  const result = querySearch(log.events, {
+    type: "seat.finding", fields: { decided_by: "freeholder_panel", panel_ref: "panel-1" },
+  });
+  assert.ok(result.ok);
+  if (result.ok) assert.equal(result.value.length, 1);
 });
