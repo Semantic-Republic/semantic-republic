@@ -513,6 +513,88 @@
         "engine_adapter_by_id"
       ],
       "additionalProperties": false
+    },
+    "command_center": {
+      "type": "object",
+      "properties": {
+        "provided": {
+          "type": "boolean",
+          "description": "Whether the frontend offers the optional Command Center."
+        },
+        "opt_in": {
+          "type": "boolean"
+        },
+        "keyboard_command_palette": {
+          "type": "boolean"
+        },
+        "saved_layouts_and_multiple_monitors": {
+          "type": "boolean"
+        },
+        "local_only_storage": {
+          "type": "boolean"
+        },
+        "trust_rail_pinned_in_every_layout": {
+          "type": "boolean"
+        },
+        "panel_verification_and_proof_link": {
+          "type": "boolean"
+        },
+        "panels_from_registry_preserve_safeguards": {
+          "type": "boolean"
+        },
+        "alerts_computed_on_client": {
+          "type": "boolean"
+        },
+        "panel_landmarks_and_reduced_motion": {
+          "type": "boolean"
+        },
+        "keyboard_alternatives_to_dragging": {
+          "type": "boolean"
+        },
+        "layout_declarations": {
+          "type": "array",
+          "description": "Preset layouts and the behavior of saved and imported layouts offered by the frontend.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "trust_rail": {
+                "type": "string",
+                "enum": [
+                  "pinned",
+                  "hidden",
+                  "scrolls_away",
+                  "below_fold",
+                  "restyled_away"
+                ]
+              },
+              "verification_surface": {
+                "type": "string",
+                "enum": [
+                  "pinned",
+                  "hidden",
+                  "scrolls_away",
+                  "below_fold",
+                  "restyled_away"
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "trust_rail",
+              "verification_surface"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "provided"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [
@@ -530,7 +612,8 @@
     "performance",
     "i18n",
     "theming",
-    "architecture"
+    "architecture",
+    "command_center"
   ],
   "additionalProperties": false
 }

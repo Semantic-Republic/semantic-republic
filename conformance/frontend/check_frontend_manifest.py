@@ -223,6 +223,17 @@ def check_manifest(manifest, checklist, strict=False, build_dir=None, attestatio
     failures, warnings, results = [], [], []
     for item in checklist["items"]:
         reason = check_item(manifest, item) if not schema_errors else None
+        applies = item.get("applies_when")
+        if applies and not schema_errors:
+            enabled, _ = lookup(manifest, applies)
+            if enabled is not True:
+                # A frontend that does not offer the optional feature skips its items,
+                # but any declaration it still makes must not contradict the checklist.
+                _, declared = lookup(manifest, item.get("field", ""))
+                if not declared:
+                    results.append({"id": item["id"], "level": item["level"], "ok": True,
+                                    "reason": None, "skipped": f"{applies} is false"})
+                    continue
         level = item["level"]
         ok = reason is None
         results.append({"id": item["id"], "level": level, "ok": ok, "reason": reason})
@@ -232,6 +243,15 @@ def check_manifest(manifest, checklist, strict=False, build_dir=None, attestatio
             warnings.append(f"{item['id']} (SHOULD): {reason}")
         else:
             failures.append(f"{item['id']} ({level}): {reason}")
+    if not schema_errors:
+        hud = manifest.get("command_center", {})
+        layouts = hud.get("layout_declarations")
+        if hud.get("provided") and not layouts:
+            failures.append("FC-HUD-5 (MUST): command_center.layout_declarations must describe the preset, saved and imported layouts")
+        for layout in layouts or []:
+            for part in ("trust_rail", "verification_surface"):
+                if layout.get(part) != "pinned":
+                    failures.append(f"FC-HUD-5 (MUST): layout {layout['name']!r} has {part} {layout[part]!r}; it must stay pinned and visible")
     builders, _ = lookup(manifest, "build.builders")
     if not schema_errors and isinstance(builders, list) and len(set(builders)) < 2:
         failures.append("FC-REPRO-4 (MUST): build.builders lists fewer than two independent builders")

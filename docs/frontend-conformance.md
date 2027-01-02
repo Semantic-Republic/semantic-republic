@@ -427,7 +427,7 @@ FC-ARCH-2. Shared protocol access (Open Record queries, registry reads, wallet
 and proof helpers) SHOULD live in a shared core SDK, `@sr/core`, built from
 `wallet-sdk` and the record client.
 
-FC-ARCH-3. Sections of a frontend SHOULD be registered in a section registry
+FC-ARCH-3. Sections of a frontend SHOULD be registered in a section and panel registry
 that declares each section's route, role visibility, register (public or
 private), and the guards it must display. A fork MAY add, remove, or replace
 sections, but MUST NOT register a section that removes the verification
@@ -440,6 +440,65 @@ can be supported without re-enrolling Freeholders (Decision 5).
 FC-ARCH-5. A frontend MUST publish a conformance manifest describing its build
 and its declared conformance, validated by the checker in
 `conformance/frontend/` (§12).
+
+### 11.1 Command Center
+
+FC-HUD-1. The default layout SHOULD be a spacious reading layout. A Client MAY
+also offer a Command Center: an opt-in, customizable heads-up display in which
+the reader composes a layout from a registry of panels and widgets. The Client
+MUST NOT switch a reader to the Command Center without the reader's choice,
+and the reader MUST be able to return to the default layout at any time.
+
+Suggested panels include the live Open Record heartbeat, watched proposals,
+tallies with proof status, officeholder act feeds, district maps, treasury
+flows, the invariant board, fork network health, ceremony status, and alerts.
+
+FC-HUD-2. The Command Center MUST be fully usable from the keyboard
+(FC-A11Y-5) and SHOULD provide a command palette opened with Cmd+K (Ctrl+K on systems without a
+Command key) for adding, moving, resizing and removing panels and for
+switching layouts.
+
+FC-HUD-3. The Command Center SHOULD let the reader save multiple named
+layouts and place panels across multiple monitors. Every window or monitor
+showing Command Center content MUST show its own pinned Trust Rail and
+verification surface (FC-HUD-5).
+
+FC-HUD-4. Layouts, watched items, alert rules and preferences MUST be stored
+only on the reader's device. The Client MAY export them as a file the reader
+controls and import such a file. The Client MUST NOT store layouts or
+preferences in a server-side profile, synchronize them through a server, or
+send telemetry about layouts, panels or watches.
+
+FC-HUD-5. In every layout, on every monitor, and while editing a layout, the
+Trust Rail and the verification surface MUST stay pinned and visible. They
+MUST NOT be removed, hidden, covered, collapsed permanently, reordered below
+the fold, or restyled away. The Client MUST reject an imported or saved layout
+that attempts any of these, restore a conforming layout, and tell the reader
+what it rejected.
+
+FC-HUD-6. Every panel MUST show its own verification state as text and MUST
+link to the "Show me the proof" panel for the data it displays (FC-PANEL-1).
+A panel showing unverified or failed data MUST NOT present it as verified.
+
+FC-HUD-7. Every panel MUST come from the section and panel registry
+(FC-ARCH-3). Each registry entry MUST declare the panel's identifier, register
+(public or private), data sources, and the guards it must display. A fork MAY
+add panels to the registry, but MUST NOT register a panel that removes or
+hides a safeguard. The Client MUST NOT load a panel that is absent from the
+registry or that requests removal of a safeguard.
+
+FC-HUD-8. Alerts MUST be computed on the reader's device from data the Client
+already has. Alert rules, thresholds and watched items MUST NOT be sent to a
+server to evaluate them.
+
+FC-HUD-9. Each panel MUST be a named landmark or region for screen readers,
+with an accessible name that matches its visible title. Keyboard focus MUST
+move between panels and their controls in a logical order. Panel updates and
+layout changes MUST respect prefers-reduced-motion, and alerts MUST follow
+the announcement rules of FC-A11Y-3.
+
+FC-HUD-10. Every Command Center action available by dragging MUST also be
+available by keyboard.
 
 ## 12. Machine-checkable conformance
 
@@ -476,9 +535,10 @@ These defaults are proposed for review and can be overruled before adoption:
 2. Chain-state verification uses at least two independent RPC sources with
    disagreement treated as failure, until a browser light client fits the
    performance budget (FC-LOCAL-4).
-3. The default information density is a spacious reading layout, with an
-   opt-in dense auditor mode. This is a design default and not a conformance
-   requirement.
+3. Resolved. The default is a spacious reading layout, with an optional
+   Command Center: a customizable heads-up display whose panels the reader
+   chooses from the section and panel registry. Offering a Command Center is
+   optional; a Client that offers one MUST follow §11.1.
 4. The first sister-fork template targets a local municipal chapter, while
    right-to-left support is required from the start (§9).
 5. The Civic Steward Agent guide is left to a later phase; this specification

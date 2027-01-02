@@ -704,6 +704,106 @@
       "section": "11",
       "title": "Frontend publishes a conformance manifest",
       "check": "manifest"
+    },
+    {
+      "id": "FC-HUD-1",
+      "level": "MUST",
+      "section": "11.1",
+      "title": "Command Center is opt-in and the reader can return to the default layout",
+      "check": "review",
+      "field": "command_center.opt_in",
+      "expect": true,
+      "applies_when": "command_center.provided"
+    },
+    {
+      "id": "FC-HUD-2",
+      "level": "SHOULD",
+      "section": "11.1",
+      "title": "Keyboard command palette and keyboard alternatives for every panel action",
+      "check": "automated",
+      "field": "command_center.keyboard_command_palette",
+      "expect": true,
+      "applies_when": "command_center.provided"
+    },
+    {
+      "id": "FC-HUD-3",
+      "level": "SHOULD",
+      "section": "11.1",
+      "title": "Saved layouts and panels across multiple monitors",
+      "check": "review",
+      "field": "command_center.saved_layouts_and_multiple_monitors",
+      "expect": true,
+      "applies_when": "command_center.provided"
+    },
+    {
+      "id": "FC-HUD-4",
+      "level": "MUST",
+      "section": "11.1",
+      "title": "Layouts, alerts and preferences stored only locally or exported as a user-controlled file",
+      "check": "automated",
+      "field": "command_center.local_only_storage",
+      "expect": true,
+      "applies_when": "command_center.provided"
+    },
+    {
+      "id": "FC-HUD-5",
+      "level": "MUST",
+      "section": "11.1",
+      "title": "Trust Rail and verification surface pinned and visible in every layout, window and monitor",
+      "check": "automated",
+      "field": "command_center.trust_rail_pinned_in_every_layout",
+      "expect": true,
+      "applies_when": "command_center.provided"
+    },
+    {
+      "id": "FC-HUD-6",
+      "level": "MUST",
+      "section": "11.1",
+      "title": "Every panel shows its verification state and links to Show me the proof",
+      "check": "automated",
+      "field": "command_center.panel_verification_and_proof_link",
+      "expect": true,
+      "applies_when": "command_center.provided"
+    },
+    {
+      "id": "FC-HUD-7",
+      "level": "MUST",
+      "section": "11.1",
+      "title": "All panels come from the section and panel registry and cannot hide safeguards",
+      "check": "automated",
+      "field": "command_center.panels_from_registry_preserve_safeguards",
+      "expect": true,
+      "applies_when": "command_center.provided"
+    },
+    {
+      "id": "FC-HUD-8",
+      "level": "MUST",
+      "section": "11.1",
+      "title": "Alerts computed on the client without sending alert rules to a server",
+      "check": "automated",
+      "field": "command_center.alerts_computed_on_client",
+      "expect": true,
+      "applies_when": "command_center.provided"
+    },
+    {
+      "id": "FC-HUD-9",
+      "level": "MUST",
+      "section": "11.1",
+      "title": "Each panel is a named landmark or region and motion respects reduced-motion preference",
+      "check": "automated",
+      "field": "command_center.panel_landmarks_and_reduced_motion",
+      "expect": true,
+      "applies_when": "command_center.provided"
+    },
+    {
+      "id": "FC-HUD-10",
+      "level": "MUST",
+      "section": "11.1",
+      "title": "Every dragging action in the Command Center has a keyboard alternative",
+      "check": "review",
+      "field": "command_center.keyboard_alternatives_to_dragging",
+      "expect": true,
+      "applies_when": "command_center.provided"
     }
   ]
 }

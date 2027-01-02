@@ -30,6 +30,8 @@ Options:
 - `--strict` treats unmet SHOULD items as failures.
 - `--json` prints the full report.
 
+Checklist items with `applies_when` are checked only when that field is true. A frontend that does not offer a Command Center declares `command_center.provided` as false and skips the items in section 11.1.
+
 Exit status is 0 when the manifest conforms and 1 otherwise.
 
 ## What a pass means

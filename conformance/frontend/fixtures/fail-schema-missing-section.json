@@ -149,5 +149,40 @@
   "architecture": {
     "sections_can_remove_surface": false,
     "engine_adapter_by_id": true
+  },
+  "command_center": {
+    "provided": true,
+    "opt_in": true,
+    "keyboard_command_palette": true,
+    "saved_layouts_and_multiple_monitors": true,
+    "local_only_storage": true,
+    "trust_rail_pinned_in_every_layout": true,
+    "panel_verification_and_proof_link": true,
+    "panels_from_registry_preserve_safeguards": true,
+    "alerts_computed_on_client": true,
+    "panel_landmarks_and_reduced_motion": true,
+    "keyboard_alternatives_to_dragging": true,
+    "layout_declarations": [
+      {
+        "name": "Preset layouts",
+        "trust_rail": "pinned",
+        "verification_surface": "pinned"
+      },
+      {
+        "name": "Saved layouts",
+        "trust_rail": "pinned",
+        "verification_surface": "pinned"
+      },
+      {
+        "name": "Imported layouts",
+        "trust_rail": "pinned",
+        "verification_surface": "pinned"
+      },
+      {
+        "name": "Additional monitor windows",
+        "trust_rail": "pinned",
+        "verification_surface": "pinned"
+      }
+    ]
   }
 }
