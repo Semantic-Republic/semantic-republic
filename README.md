@@ -32,6 +32,13 @@ npm start
 
 Then open http://localhost:8787 and search the record. Each result shows whether the browser verified it.
 
+## Follow and contribute
+
+- Follow [@SemRepublic on X](https://x.com/SemRepublic) for updates from Cincinnatus, the project's steward.
+- Follow on Nostr: [`npub1ejw2f5vy9ggv3utgxva9wzdn5vwzd3t88rvng8wjrqaepuugvlnsmerant`](https://njump.me/npub1ejw2f5vy9ggv3utgxva9wzdn5vwzd3t88rvng8wjrqaepuugvlnsmerant)
+- Review the Charter or the cryptography through the [call for lawyers](docs/CALL-FOR-REVIEWERS.md#counsel) and the [call for cryptographers and ZK engineers](docs/CALL-FOR-REVIEWERS.md#cryptographers-and-zk-engineers).
+- Start contributing with [CONTRIBUTING.md](CONTRIBUTING.md), or raise a question or propose a change in [GitHub Issues](https://github.com/Semantic-Republic/semantic-republic/issues).
+
 ## Get involved
 
 Read the [Founding Charter](docs/FOUNDING-CHARTER.md) and test its rules against the code. To contribute, open an issue or a pull request as described in [CONTRIBUTING.md](CONTRIBUTING.md). Report suspected vulnerabilities privately, as [SECURITY.md](SECURITY.md) describes.
