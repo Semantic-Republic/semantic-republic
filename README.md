@@ -64,6 +64,7 @@ specified) and [`docs/GLOSSARY.md`](docs/GLOSSARY.md).
 | `docs/registers/` | Living registers kept outside the Charter text |
 | `docs/IMPLEMENTED.md` | Implemented versus specified status map |
 | `docs/GLOSSARY.md` | Short newcomer glossary |
+| `docs/frontend-conformance.md` | Frontend Conformance Specification: the verification surface every Conformant Client must present (OR.7.3) |
 | `contracts/` | Foundry project (Solidity); `forge-std` v1.17.0 vendored under `lib/` |
 | `circuits/` | Enrollment circuit draft and PQ prototype (see `circuits/README.md`) |
 | `conformance/` | Conformance Suite: mapping checks, one scaffold test per Invariant, and 61 partial checks covering 27 of the 36 Invariants (EA.3.2) |

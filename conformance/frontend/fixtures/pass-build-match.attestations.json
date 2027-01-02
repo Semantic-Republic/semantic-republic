@@ -1,0 +1,17 @@
+[
+  {
+    "event": {
+      "type": "frontend.build",
+      "body": {
+        "frontend_id": "citizen-desk",
+        "build_hash": "a3ae8786890deae1b1a8a765b4b08731b7fb271dad6f144a44e51a14e067a664",
+        "hash_method": "sha256-file-manifest",
+        "builders": [
+          "builder-a",
+          "builder-b"
+        ],
+        "status": "released"
+      }
+    }
+  }
+]

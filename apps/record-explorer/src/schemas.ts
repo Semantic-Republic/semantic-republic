@@ -1092,6 +1092,49 @@ export const EVENT_SCHEMAS: readonly EventTypeSchema[] = [
       },
     },
   },
+  // Frontend Conformance Specification (docs/frontend-conformance.md §5)
+  {
+    type: "frontend.build",
+    description: "Attestation of a reproducible frontend build hash, so any Client can check the build it is running.",
+    causeRequired: false,
+    bodySchema: {
+      type: "object",
+      properties: {
+        frontend_id: { type: "string", description: "Stable identifier of the frontend." },
+        fork_id: { type: "string", description: "Sister fork that publishes the build, when not the main line." },
+        build_hash: { type: "string", description: "Lowercase hex SHA-256 of the canonical build output." },
+        hash_method: {
+          type: "string",
+          description: "How the build hash was computed.",
+          enum: ["sha256-file-manifest", "sha256-package"],
+        },
+        source_repo: { type: "string", description: "Public source repository URL." },
+        source_commit: { type: "string", description: "Source commit the build was produced from." },
+        build_recipe_hash: { type: "string", description: "SHA-256 of the published build recipe." },
+        builders: {
+          type: "array",
+          description: "Independent builders that reproduced the hash (at least two).",
+          items: { type: "string" },
+        },
+        manifest_hash: { type: "string", description: "SHA-256 of the frontend conformance manifest." },
+        status: {
+          type: "string",
+          description: "Attestation status; a later entry supersedes or revokes an earlier build.",
+          enum: ["released", "superseded", "revoked"],
+        },
+      },
+      required: [
+        "frontend_id",
+        "build_hash",
+        "hash_method",
+        "source_repo",
+        "source_commit",
+        "build_recipe_hash",
+        "builders",
+        "status",
+      ],
+    },
+  },
 ];
 
 export const ENVELOPE_FILTERS: readonly EnvelopeFilterDescriptor[] = [

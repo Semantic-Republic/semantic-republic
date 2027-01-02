@@ -1,0 +1,160 @@
+{
+  "schema": "sr.frontend-manifest",
+  "frontend_id": "citizen-desk",
+  "medium": "web",
+  "source_commit": "095646b",
+  "verification_surface": {
+    "trust_rail": {
+      "present_on_every_route": true,
+      "footer_only": false,
+      "shows": [
+        "verification_state",
+        "engine_binding",
+        "open_record_state",
+        "build_hash_badge",
+        "proof_panel_control"
+      ],
+      "status_not_color_only": true,
+      "sticky": true
+    },
+    "engine_binding": {
+      "source": "VotingEngineRegistry",
+      "shows": [
+        "engine_id",
+        "engine_address",
+        "active",
+        "receipt_free",
+        "verifier_address",
+        "verification_key_hash",
+        "ceremony_status"
+      ],
+      "recheck_before_signing": true,
+      "warns_if_not_receipt_free": true,
+      "links_record_entries": true
+    },
+    "proofs": {
+      "per_result_verification_state": true,
+      "consistency_checks": true,
+      "omits_or_alters_events": false,
+      "shows_conformance_status": true
+    },
+    "guards": [
+      "suppression_floor",
+      "staffer_attribution",
+      "safety_pause",
+      "corrections_and_withholdings"
+    ],
+    "build_hash_badge": {
+      "compares_attestation": true,
+      "states": [
+        "matched",
+        "unmatched",
+        "revoked",
+        "not_checked"
+      ],
+      "details_panel": true
+    },
+    "proof_panel": {
+      "evidence": [
+        "entry_hash",
+        "leaf_index",
+        "tree_size",
+        "audit_path",
+        "checkpoint_root",
+        "checkpoint_signatures",
+        "anchor"
+      ],
+      "plain_language_first": true,
+      "offline_export": true
+    },
+    "non_visual_equivalent": true
+  },
+  "failure_handling": {
+    "failure_conditions": [
+      "inclusion_proof",
+      "consistency_proof",
+      "checkpoint_signatures",
+      "stale_checkpoint",
+      "split_view",
+      "source_disagreement",
+      "engine_binding_changed",
+      "build_hash_unmatched"
+    ],
+    "signing_interlock": true,
+    "plain_language_explanation": true,
+    "interlock_bypass_available": false,
+    "shows_staleness": true
+  },
+  "local_verification": {
+    "on_device": true,
+    "algorithm_policy_per_seq": true,
+    "raw_chain_state": true,
+    "chain_state_strategy": "multi_rpc_quorum",
+    "third_party_verification": false,
+    "stores_last_checkpoint": true,
+    "independent_rpc_sources": 2
+  },
+  "build": {
+    "reproducible": true,
+    "pinned_inputs": true,
+    "hash_method": "sha256-file-manifest",
+    "attestation_published": true,
+    "recheck_before_signing": true,
+    "build_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "builders": [
+      "builder-a",
+      "builder-b"
+    ]
+  },
+  "visual_registers": {
+    "two_registers": true,
+    "labeled_not_color_only": true,
+    "private_implies_published": false,
+    "surface_legible_everywhere": true
+  },
+  "privacy": {
+    "behavioral_telemetry": false,
+    "third_party_requests": false,
+    "fingerprinting": false,
+    "local_first_keys": true,
+    "local_district_lookup": true,
+    "query_log_retention_hours": 24,
+    "direct_submission_available": true,
+    "stores_vote_receipt": false
+  },
+  "accessibility": {
+    "wcag_level": "AA",
+    "aaa_contrast_critical": true,
+    "status_text_and_live_region": true,
+    "visualization_table_fallback": true,
+    "keyboard_and_reduced_motion": true,
+    "min_touch_target_px": 44,
+    "plain_language_failures": true,
+    "mobile_trust_rail": true,
+    "offline_reading": true
+  },
+  "performance": {
+    "core_shell_kb_compressed": 150
+  },
+  "i18n": {
+    "strings_externalized": true,
+    "logical_css": true,
+    "rtl_trust_rail_preserved": true,
+    "ltr_hashes": true,
+    "translations_preserve_warnings": true,
+    "locales": [
+      "en-US"
+    ]
+  },
+  "theming": {
+    "can_hide_verification_surface": false,
+    "can_reorder_verification_surface": false,
+    "can_rename_verification_states": false,
+    "fixed_surface_component": true,
+    "shows_fork_conformance_status": true
+  },
+  "architecture": {
+    "sections_can_remove_surface": false,
+    "engine_adapter_by_id": true
+  }
+}

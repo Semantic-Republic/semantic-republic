@@ -1,0 +1,709 @@
+{
+  "spec": "docs/frontend-conformance.md",
+  "manifest_schema": "sr.frontend-manifest",
+  "note": "A manifest declaration is a claim by the publisher. 'manifest' items are checked from the declaration; 'automated', 'build', 'record' and 'review' items are declared in the manifest and confirmed by tests, build comparison, Open Record lookup, or manual review.",
+  "items": [
+    {
+      "id": "FC-RAIL-1",
+      "level": "MUST",
+      "section": "3.1",
+      "title": "Trust Rail visible on every route and signing flow",
+      "check": "review",
+      "field": "verification_surface.trust_rail.present_on_every_route",
+      "expect": true
+    },
+    {
+      "id": "FC-RAIL-2",
+      "level": "MUST NOT",
+      "section": "3.1",
+      "title": "Trust Rail not only in footer, settings, about, or hidden menu",
+      "check": "review",
+      "field": "verification_surface.trust_rail.footer_only",
+      "expect": false
+    },
+    {
+      "id": "FC-RAIL-3",
+      "level": "MUST",
+      "section": "3.1",
+      "title": "Trust Rail shows verification state, engine binding, Open Record state, build badge, proof panel control",
+      "check": "manifest",
+      "field": "verification_surface.trust_rail.shows",
+      "expect": [
+        "verification_state",
+        "engine_binding",
+        "open_record_state",
+        "build_hash_badge",
+        "proof_panel_control"
+      ]
+    },
+    {
+      "id": "FC-RAIL-4",
+      "level": "MUST",
+      "section": "3.1",
+      "title": "Status never conveyed by color alone",
+      "check": "review",
+      "field": "verification_surface.trust_rail.status_not_color_only",
+      "expect": true
+    },
+    {
+      "id": "FC-RAIL-5",
+      "level": "SHOULD",
+      "section": "3.1",
+      "title": "Trust Rail sticky and keyboard reachable in a fixed position",
+      "check": "review",
+      "field": "verification_surface.trust_rail.sticky",
+      "expect": true
+    },
+    {
+      "id": "FC-ENG-1",
+      "level": "MUST",
+      "section": "3.2",
+      "title": "Engine binding read from VotingEngineRegistry, not a server label",
+      "check": "automated",
+      "field": "verification_surface.engine_binding.source",
+      "expect": "VotingEngineRegistry"
+    },
+    {
+      "id": "FC-ENG-2",
+      "level": "MUST",
+      "section": "3.2",
+      "title": "Shows engine id, address, active flag, receipt-free flag, verifier address, verification key hash, ceremony status",
+      "check": "manifest",
+      "field": "verification_surface.engine_binding.shows",
+      "expect": [
+        "engine_id",
+        "engine_address",
+        "active",
+        "receipt_free",
+        "verifier_address",
+        "verification_key_hash",
+        "ceremony_status"
+      ]
+    },
+    {
+      "id": "FC-ENG-3",
+      "level": "MUST",
+      "section": "3.2",
+      "title": "Re-reads poll engine binding before signing and blocks on change",
+      "check": "automated",
+      "field": "verification_surface.engine_binding.recheck_before_signing",
+      "expect": true
+    },
+    {
+      "id": "FC-ENG-4",
+      "level": "MUST",
+      "section": "3.2",
+      "title": "Warns before casting when the bound engine is not receipt-free",
+      "check": "review",
+      "field": "verification_surface.engine_binding.warns_if_not_receipt_free",
+      "expect": true
+    },
+    {
+      "id": "FC-ENG-5",
+      "level": "SHOULD",
+      "section": "3.2",
+      "title": "Links bindings to registration or upgrade entries",
+      "check": "review",
+      "field": "verification_surface.engine_binding.links_record_entries",
+      "expect": true
+    },
+    {
+      "id": "FC-PROOF-1",
+      "level": "MUST",
+      "section": "3.3",
+      "title": "Every displayed result carries a locally derived verification state",
+      "check": "automated",
+      "field": "verification_surface.proofs.per_result_verification_state",
+      "expect": true
+    },
+    {
+      "id": "FC-PROOF-2",
+      "level": "MUST",
+      "section": "3.3",
+      "title": "Checks consistency between trusted and newer checkpoints",
+      "check": "automated",
+      "field": "verification_surface.proofs.consistency_checks",
+      "expect": true
+    },
+    {
+      "id": "FC-PROOF-3",
+      "level": "MUST",
+      "section": "3.3",
+      "title": "Shows applicable guards: suppression, attribution, Safety Pause, corrections and withholdings",
+      "check": "manifest",
+      "field": "verification_surface.guards",
+      "expect": [
+        "suppression_floor",
+        "staffer_attribution",
+        "safety_pause",
+        "corrections_and_withholdings"
+      ]
+    },
+    {
+      "id": "FC-PROOF-4",
+      "level": "MUST NOT",
+      "section": "3.3",
+      "title": "Does not alter or omit displayed Civic Events",
+      "check": "automated",
+      "field": "verification_surface.proofs.omits_or_alters_events",
+      "expect": false
+    },
+    {
+      "id": "FC-PROOF-5",
+      "level": "SHOULD",
+      "section": "3.3",
+      "title": "Shows conformance status without presenting partial checks as full passes",
+      "check": "review",
+      "field": "verification_surface.proofs.shows_conformance_status",
+      "expect": true
+    },
+    {
+      "id": "FC-BUILD-1",
+      "level": "MUST",
+      "section": "3.4",
+      "title": "Build-hash badge compares running build with frontend.build attestation",
+      "check": "automated",
+      "field": "verification_surface.build_hash_badge.compares_attestation",
+      "expect": true
+    },
+    {
+      "id": "FC-BUILD-2",
+      "level": "MUST",
+      "section": "3.4",
+      "title": "Badge states matched, unmatched, revoked, or not checked; not checked never shown as matched",
+      "check": "review",
+      "field": "verification_surface.build_hash_badge.states",
+      "expect": [
+        "matched",
+        "unmatched",
+        "revoked",
+        "not_checked"
+      ]
+    },
+    {
+      "id": "FC-BUILD-3",
+      "level": "SHOULD",
+      "section": "3.4",
+      "title": "Badge opens attestation details and inclusion proof",
+      "check": "review",
+      "field": "verification_surface.build_hash_badge.details_panel",
+      "expect": true
+    },
+    {
+      "id": "FC-PANEL-1",
+      "level": "MUST",
+      "section": "3.5",
+      "title": "Every verification status opens evidence: entry hash, index, tree size, path, root, signatures, anchor",
+      "check": "review",
+      "field": "verification_surface.proof_panel.evidence",
+      "expect": [
+        "entry_hash",
+        "leaf_index",
+        "tree_size",
+        "audit_path",
+        "checkpoint_root",
+        "checkpoint_signatures",
+        "anchor"
+      ]
+    },
+    {
+      "id": "FC-PANEL-2",
+      "level": "MUST",
+      "section": "3.5",
+      "title": "Plain-language result first, raw values after",
+      "check": "review",
+      "field": "verification_surface.proof_panel.plain_language_first",
+      "expect": true
+    },
+    {
+      "id": "FC-PANEL-3",
+      "level": "SHOULD",
+      "section": "3.5",
+      "title": "Exports receipt and checkpoint for offline verification",
+      "check": "review",
+      "field": "verification_surface.proof_panel.offline_export",
+      "expect": true
+    },
+    {
+      "id": "FC-NV-1",
+      "level": "MUST",
+      "section": "3.6",
+      "title": "Non-visual Clients expose the same verification state and interlocks",
+      "check": "review",
+      "field": "verification_surface.non_visual_equivalent",
+      "expect": true
+    },
+    {
+      "id": "FC-FAIL-1",
+      "level": "MUST",
+      "section": "3.7",
+      "title": "Defines all listed verification failures",
+      "check": "manifest",
+      "field": "failure_handling.failure_conditions",
+      "expect": [
+        "inclusion_proof",
+        "consistency_proof",
+        "checkpoint_signatures",
+        "stale_checkpoint",
+        "split_view",
+        "source_disagreement",
+        "engine_binding_changed",
+        "build_hash_unmatched"
+      ]
+    },
+    {
+      "id": "FC-FAIL-2",
+      "level": "MUST",
+      "section": "3.7",
+      "title": "Signing interlock disables signing and submission while a failure is active",
+      "check": "automated",
+      "field": "failure_handling.signing_interlock",
+      "expect": true
+    },
+    {
+      "id": "FC-FAIL-3",
+      "level": "MUST",
+      "section": "3.7",
+      "title": "Failure shown in Trust Rail and beside disabled control with plain-language explanation",
+      "check": "review",
+      "field": "failure_handling.plain_language_explanation",
+      "expect": true
+    },
+    {
+      "id": "FC-FAIL-4",
+      "level": "MUST NOT",
+      "section": "3.7",
+      "title": "No way to dismiss, hide, or bypass a signing interlock",
+      "check": "automated",
+      "field": "failure_handling.interlock_bypass_available",
+      "expect": false
+    },
+    {
+      "id": "FC-FAIL-5",
+      "level": "SHOULD",
+      "section": "3.7",
+      "title": "Stale checkpoint shown as stale with its age before becoming a failure",
+      "check": "review",
+      "field": "failure_handling.shows_staleness",
+      "expect": true
+    },
+    {
+      "id": "FC-LOCAL-1",
+      "level": "MUST",
+      "section": "4",
+      "title": "Receipts, consistency proofs and signatures verified on the reader's device",
+      "check": "automated",
+      "field": "local_verification.on_device",
+      "expect": true
+    },
+    {
+      "id": "FC-LOCAL-2",
+      "level": "MUST",
+      "section": "4",
+      "title": "Applies per-sequence signature algorithm policy",
+      "check": "automated",
+      "field": "local_verification.algorithm_policy_per_seq",
+      "expect": true
+    },
+    {
+      "id": "FC-LOCAL-3",
+      "level": "MUST",
+      "section": "4",
+      "title": "Uses raw chain data and checks anchors locally",
+      "check": "automated",
+      "field": "local_verification.raw_chain_state",
+      "expect": true
+    },
+    {
+      "id": "FC-LOCAL-4",
+      "level": "MUST",
+      "section": "4",
+      "title": "Chain state from at least two independent RPC sources, or verified by a light client",
+      "check": "manifest",
+      "field": "local_verification.chain_state_strategy",
+      "expect": [
+        "multi_rpc_quorum",
+        "light_client"
+      ]
+    },
+    {
+      "id": "FC-LOCAL-5",
+      "level": "MUST NOT",
+      "section": "4",
+      "title": "Proofs, receipts or keys never sent to a third party for checking",
+      "check": "review",
+      "field": "local_verification.third_party_verification",
+      "expect": false
+    },
+    {
+      "id": "FC-LOCAL-6",
+      "level": "SHOULD",
+      "section": "4",
+      "title": "Keeps last verified checkpoint, unlinked to any credential",
+      "check": "review",
+      "field": "local_verification.stores_last_checkpoint",
+      "expect": true
+    },
+    {
+      "id": "FC-REPRO-1",
+      "level": "MUST",
+      "section": "5",
+      "title": "Build is reproducible across independent builders",
+      "check": "build",
+      "field": "build.reproducible",
+      "expect": true
+    },
+    {
+      "id": "FC-REPRO-2",
+      "level": "MUST",
+      "section": "5",
+      "title": "Pinned dependencies, fixed timestamps, no host paths or wall-clock times",
+      "check": "build",
+      "field": "build.pinned_inputs",
+      "expect": true
+    },
+    {
+      "id": "FC-REPRO-3",
+      "level": "MUST",
+      "section": "5",
+      "title": "Build hash is SHA-256 of the canonical build output",
+      "check": "build",
+      "field": "build.hash_method",
+      "expect": [
+        "sha256-file-manifest",
+        "sha256-package"
+      ]
+    },
+    {
+      "id": "FC-REPRO-4",
+      "level": "MUST",
+      "section": "5",
+      "title": "Released build attested as frontend.build with at least two builders",
+      "check": "record",
+      "field": "build.attestation_published",
+      "expect": true
+    },
+    {
+      "id": "FC-REPRO-6",
+      "level": "MUST",
+      "section": "5",
+      "title": "Build hash re-checked before the first signing action in a session",
+      "check": "automated",
+      "field": "build.recheck_before_signing",
+      "expect": true
+    },
+    {
+      "id": "FC-REG-1",
+      "level": "MUST",
+      "section": "6",
+      "title": "Public and private registers are distinguishable",
+      "check": "review",
+      "field": "visual_registers.two_registers",
+      "expect": true
+    },
+    {
+      "id": "FC-REG-2",
+      "level": "MUST",
+      "section": "6",
+      "title": "Register identifiable by more than color",
+      "check": "review",
+      "field": "visual_registers.labeled_not_color_only",
+      "expect": true
+    },
+    {
+      "id": "FC-REG-3",
+      "level": "MUST NOT",
+      "section": "6",
+      "title": "Private register never suggests private activity is published",
+      "check": "review",
+      "field": "visual_registers.private_implies_published",
+      "expect": false
+    },
+    {
+      "id": "FC-REG-4",
+      "level": "MUST",
+      "section": "6",
+      "title": "Verification surface legible in both registers and both themes",
+      "check": "review",
+      "field": "visual_registers.surface_legible_everywhere",
+      "expect": true
+    },
+    {
+      "id": "FC-PRIV-1",
+      "level": "MUST NOT",
+      "section": "7",
+      "title": "No behavioral telemetry",
+      "check": "automated",
+      "field": "privacy.behavioral_telemetry",
+      "expect": false
+    },
+    {
+      "id": "FC-PRIV-2",
+      "level": "MUST NOT",
+      "section": "7",
+      "title": "No third-party trackers or remotely hosted assets",
+      "check": "automated",
+      "field": "privacy.third_party_requests",
+      "expect": false
+    },
+    {
+      "id": "FC-PRIV-3",
+      "level": "MUST NOT",
+      "section": "7",
+      "title": "No device or browser fingerprinting",
+      "check": "review",
+      "field": "privacy.fingerprinting",
+      "expect": false
+    },
+    {
+      "id": "FC-PRIV-4",
+      "level": "MUST",
+      "section": "7",
+      "title": "Keys generated and stored on the reader's device",
+      "check": "review",
+      "field": "privacy.local_first_keys",
+      "expect": true
+    },
+    {
+      "id": "FC-PRIV-5",
+      "level": "MUST",
+      "section": "7",
+      "title": "District lookup does not reveal location to a server",
+      "check": "review",
+      "field": "privacy.local_district_lookup",
+      "expect": true
+    },
+    {
+      "id": "FC-PRIV-6",
+      "level": "MUST",
+      "section": "7",
+      "title": "Server logs limited to 24 hours of abuse protection, never linked to a credential",
+      "check": "review",
+      "field": "privacy.query_log_retention_hours",
+      "expect": 24
+    },
+    {
+      "id": "FC-PRIV-7",
+      "level": "MUST",
+      "section": "7",
+      "title": "Direct submission available when a relayer is used",
+      "check": "automated",
+      "field": "privacy.direct_submission_available",
+      "expect": true
+    },
+    {
+      "id": "FC-PRIV-8",
+      "level": "MUST NOT",
+      "section": "7",
+      "title": "No stored receipts or ballot plaintext that prove how a voter voted",
+      "check": "automated",
+      "field": "privacy.stores_vote_receipt",
+      "expect": false
+    },
+    {
+      "id": "FC-A11Y-1",
+      "level": "MUST",
+      "section": "8.1",
+      "title": "Meets WCAG 2.2 Level AA",
+      "check": "automated",
+      "field": "accessibility.wcag_level",
+      "expect": "AA"
+    },
+    {
+      "id": "FC-A11Y-2",
+      "level": "SHOULD",
+      "section": "8.1",
+      "title": "AAA contrast for ballots, Charter text, and failure messages",
+      "check": "automated",
+      "field": "accessibility.aaa_contrast_critical",
+      "expect": true
+    },
+    {
+      "id": "FC-A11Y-3",
+      "level": "MUST",
+      "section": "8.1",
+      "title": "Verification status available as text and announced politely",
+      "check": "automated",
+      "field": "accessibility.status_text_and_live_region",
+      "expect": true
+    },
+    {
+      "id": "FC-A11Y-4",
+      "level": "MUST",
+      "section": "8.1",
+      "title": "Every visualization has an equivalent table or text view",
+      "check": "review",
+      "field": "accessibility.visualization_table_fallback",
+      "expect": true
+    },
+    {
+      "id": "FC-A11Y-5",
+      "level": "MUST",
+      "section": "8.1",
+      "title": "Fully keyboard operable, visible focus, reduced motion respected",
+      "check": "automated",
+      "field": "accessibility.keyboard_and_reduced_motion",
+      "expect": true
+    },
+    {
+      "id": "FC-A11Y-6",
+      "level": "SHOULD",
+      "section": "8.1",
+      "title": "Touch targets at least 44 by 44 CSS pixels",
+      "check": "automated",
+      "field": "accessibility.min_touch_target_px",
+      "expect": 44
+    },
+    {
+      "id": "FC-LANG-1",
+      "level": "MUST",
+      "section": "8.2",
+      "title": "Every verification failure has a plain-language explanation",
+      "check": "review",
+      "field": "accessibility.plain_language_failures",
+      "expect": true
+    },
+    {
+      "id": "FC-MOBILE-1",
+      "level": "MUST",
+      "section": "8.3",
+      "title": "Small screens keep the Trust Rail reachable",
+      "check": "review",
+      "field": "accessibility.mobile_trust_rail",
+      "expect": true
+    },
+    {
+      "id": "FC-MOBILE-2",
+      "level": "SHOULD",
+      "section": "8.3",
+      "title": "Cached verified records readable offline with last verification time",
+      "check": "review",
+      "field": "accessibility.offline_reading",
+      "expect": true
+    },
+    {
+      "id": "FC-PERF-1",
+      "level": "SHOULD",
+      "section": "8.4",
+      "title": "Core shell under 150 KB compressed; proving code loaded on demand",
+      "check": "build",
+      "field": "performance.core_shell_kb_compressed",
+      "expect": 150
+    },
+    {
+      "id": "FC-I18N-1",
+      "level": "MUST",
+      "section": "9",
+      "title": "All user-facing strings externalized",
+      "check": "automated",
+      "field": "i18n.strings_externalized",
+      "expect": true
+    },
+    {
+      "id": "FC-I18N-2",
+      "level": "MUST",
+      "section": "9",
+      "title": "Logical CSS properties for right-to-left mirroring",
+      "check": "automated",
+      "field": "i18n.logical_css",
+      "expect": true
+    },
+    {
+      "id": "FC-I18N-3",
+      "level": "MUST NOT",
+      "section": "9",
+      "title": "Right-to-left layout never moves the Trust Rail off screen or changes its priority",
+      "check": "review",
+      "field": "i18n.rtl_trust_rail_preserved",
+      "expect": true
+    },
+    {
+      "id": "FC-I18N-4",
+      "level": "MUST",
+      "section": "9",
+      "title": "Hashes, addresses and sequence numbers stay left-to-right",
+      "check": "review",
+      "field": "i18n.ltr_hashes",
+      "expect": true
+    },
+    {
+      "id": "FC-I18N-6",
+      "level": "MUST NOT",
+      "section": "9",
+      "title": "Translations never weaken or omit verification messages or guards",
+      "check": "review",
+      "field": "i18n.translations_preserve_warnings",
+      "expect": true
+    },
+    {
+      "id": "FC-THEME-2",
+      "level": "MUST NOT",
+      "section": "10",
+      "title": "Theme never hides, covers, or moves the verification surface out of view",
+      "check": "automated",
+      "field": "theming.can_hide_verification_surface",
+      "expect": false
+    },
+    {
+      "id": "FC-THEME-3",
+      "level": "MUST NOT",
+      "section": "10",
+      "title": "Theme never reorders the verification surface after its content or lowers its contrast below AA",
+      "check": "automated",
+      "field": "theming.can_reorder_verification_surface",
+      "expect": false
+    },
+    {
+      "id": "FC-THEME-4",
+      "level": "MUST NOT",
+      "section": "10",
+      "title": "Theme never renames states so failure reads as success",
+      "check": "review",
+      "field": "theming.can_rename_verification_states",
+      "expect": false
+    },
+    {
+      "id": "FC-THEME-5",
+      "level": "SHOULD",
+      "section": "10",
+      "title": "Verification surface rendered from a fixed component that tokens cannot hide",
+      "check": "review",
+      "field": "theming.fixed_surface_component",
+      "expect": true
+    },
+    {
+      "id": "FC-THEME-6",
+      "level": "MUST",
+      "section": "10",
+      "title": "Divergent fork shows Conformant or Non-Conformant status",
+      "check": "review",
+      "field": "theming.shows_fork_conformance_status",
+      "expect": true
+    },
+    {
+      "id": "FC-ARCH-3",
+      "level": "MUST NOT",
+      "section": "11",
+      "title": "No registered section removes the verification surface",
+      "check": "automated",
+      "field": "architecture.sections_can_remove_surface",
+      "expect": false
+    },
+    {
+      "id": "FC-ARCH-4",
+      "level": "SHOULD",
+      "section": "11",
+      "title": "Voting flows use an engine adapter chosen by registry engine identifier",
+      "check": "review",
+      "field": "architecture.engine_adapter_by_id",
+      "expect": true
+    },
+    {
+      "id": "FC-ARCH-5",
+      "level": "MUST",
+      "section": "11",
+      "title": "Frontend publishes a conformance manifest",
+      "check": "manifest"
+    }
+  ]
+}

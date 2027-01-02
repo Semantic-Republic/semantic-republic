@@ -60,6 +60,10 @@
 - `court.established` — magistrates (array), effective_seq (integer). Cause: election or founding act (required). Founding-phase placeholder; Steward resolution substitutes until then.
 - `court.handover` — effective_seq (integer), retiring_rule (string). Cause: court.established (required).
 
+## Frontends
+
+- `frontend.build` — frontend_id (string), fork_id (string, optional), build_hash (string, lowercase hex SHA-256 of the canonical build output), hash_method (string: sha256-file-manifest / sha256-package), source_repo (string), source_commit (string), build_recipe_hash (string), builders (array, at least two independent builders), manifest_hash (string, optional), status (string: released / superseded / revoked). Cause: prior `frontend.build` for the same frontend_id, or null for the first. Defined in `docs/frontend-conformance.md` §5.
+
 ## Charter-mandated types (names only — fields not yet specified)
 
 These remain in the registry with the same field/cause pattern (identifier fields + cause referencing the prior act), but field lists are **not invented here**. Fold field/cause detail in a later pass from Charter / Open Record sources before the registry freezes:
