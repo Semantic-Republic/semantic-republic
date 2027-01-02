@@ -16,7 +16,7 @@ Promises made in public can be edited, buried or forgotten. The Charter's answer
 - The explorer's events are mock events, and all of its signatures use test-only keys.
 - Nothing is deployed, and the code has not been audited.
 - Enrollment, Heartbeat, and ParkedSet verifying keys and fixtures come from a local development Powers of Tau setup only (not a production ceremony). The local `enroll -> heartbeat -> vote` demo uses `ActionNullifiers` for one-citizen-one-action voting; production Circom/STARK tally circuits, a public Powers of Tau ceremony for `Groth16MaciVerifier`, threshold committee DKG, and post-quantum Dual-Proof Mode remain separate milestones.
-- None of the Charter's 36 Invariants can be tested in full yet. Their 36 named tests are skipped, and a skip is not a pass. Another 16 tests check parts of eight Invariants.
+- None of the Charter's 36 Invariants can be tested in full yet. Their 36 named tests are skipped, and a skip is not a pass. Another 61 tests check parts of 27 of the 36 Invariants.
 
 ## Try it yourself
 
@@ -66,7 +66,7 @@ specified) and [`docs/GLOSSARY.md`](docs/GLOSSARY.md).
 | `docs/GLOSSARY.md` | Short newcomer glossary |
 | `contracts/` | Foundry project (Solidity); `forge-std` v1.17.0 vendored under `lib/` |
 | `circuits/` | Enrollment circuit draft and PQ prototype (see `circuits/README.md`) |
-| `conformance/` | Conformance Suite: mapping checks, one scaffold test per Invariant, and partial checks for eight Invariants (EA.3.2) |
+| `conformance/` | Conformance Suite: mapping checks, one scaffold test per Invariant, and 61 partial checks covering 27 of the 36 Invariants (EA.3.2) |
 | `wallet-sdk/` | Minimal TypeScript Wallet SDK and runnable local `enroll -> heartbeat -> vote` Anvil demo |
 | `apps/record-explorer/` | Prototype Open Record explorer |
 | `.devcontainer/` | Pinned build environment |
